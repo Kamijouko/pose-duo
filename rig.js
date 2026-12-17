@@ -97,14 +97,14 @@ function thighRoot(a,i,j){
 // character, a hand or a foot never requires retessellating its coat.
 const coatCache=[{},{}];
 function getCoat(a,i,u,d,s){
- const p=a.p,id=['robeA','robeB','robeC','robeD'][a.kind],src=sprites[id],sx=[.35,.344,.35,.34][a.kind]*s*a.flip,sy=Math.max(.001,d/([570,589,554,577][a.kind]));
+ const p=a.p,id=['robeA','robeB','robeC','robeD','robeE'][a.kind],src=sprites[id],sx=[.35,.344,.35,.34,.28][a.kind]*s*a.flip,sy=Math.max(.001,d/([570,589,554,577,544][a.kind]));
  const shoulder=[p.s1,p.s2].map(q=>{
    const v=rot(sub(q,p.neck),-u);
    return [v[0]/sx,v[1]/sy]
  }).sort((l,r)=>l[0]-r[0]);
  const cache=coatCache[i],key=id+shoulder.flat().map(x=>Math.round(x*100)).join('/');
  if(cache.key===key)return {texture:cache.texture,sx,sy};
- const at=[82,99,60,99][a.kind],top=[35,47,84,62][a.kind];
+ const at=[82,99,60,99,107][a.kind],top=[35,47,84,62,34][a.kind];
  const delta=shoulder.map(([x,y],j)=>{
    const sign=j?1:-1;
    return [(Math.max(at*.35,x*sign)-at)*sign,Math.min(365,y-top)]
@@ -158,7 +158,7 @@ function paintActor(ctx,state,i,hits){
    if(t.resolution){ctx.scale(1/t.resolution,1/t.resolution);ctx.drawImage(t.image,0,0,t.w,t.h,-t.x,-t.y,t.w,t.h)}
    else ctx.drawImage(t.image,-t.x,-t.y);
    ctx.restore();
-   if(hits&&hit)hits.push({i,hit,pos,r,sx,sy,t})
+   if(hits&&hit)hits.push({i,hit,pos,r,sx,sy,t,extra})
  }
  function bone(from,to,w,id='arm',hit='body'){
    const v=sub(to,from),width=w*s;
@@ -183,12 +183,20 @@ function paintActor(ctx,state,i,hits){
      const dx=j===1?309:254,dy=j===1?-24:-15;
      piece(j===1?'point':'relax',wrist,theta,r/Math.hypot(dx,dy),side*s*(j===1?.19:.16),'body',-Math.atan2(dy,dx))
    }else{
+     if(a.kind===4){
+       const tibia=sub(wrist,elbow);
+       piece('guard',elbow,angle(tibia)-Math.PI/2,flip*s*.69,len(tibia)/118,'body')
+     }
      piece('shoe'+j,wrist,theta,(j===1?-1:1)*r/(j===1?206:205),s*.175,'body');
      if(a.kind===1){
        const v=sub(p['h'+j],root),cuff=len(v);
        piece('pant'+j,root,angle(v)-Math.PI/2,flip*s*.215,cuff/270,'body')
      }
    }
+ }
+ if(a.kind===4){
+   paintTail(ctx,p,s,piece,true);
+   if(a.view!==2)paintAccessory(a,i,'pony',piece);
  }
  if(a.kind===2)paintTail(ctx,p,s,piece);
  if(a.kind===0&&state.cane){
@@ -198,18 +206,28 @@ function paintActor(ctx,state,i,hits){
  limb(3-a.near,false);limb(a.near,false);limb(2,true);limb(1,true);bone(p.head,p.neck,13);
  const coat=getCoat(a,i,u,d,s);
  piece(coat.texture,p.neck,u,coat.sx,coat.sy,'body');
- const k=a.kind*3+a.view,ratio=[.99,1,1,1.045,1.06,1.06,.81,.81,.81,.89,.91,.89][k]*s;
- piece('head'+k,p.head,a.tilt*rad,ratio*flip*a.look*(i===0?-1:1),ratio,'head')
+ if(a.kind===4){
+   paintAccessory(a,i,'mantle',piece);
+   if(a.view===1)paintAccessory(a,i,'j2',piece);
+ }
+ const k=a.kind*3+a.view,ratio=[.99,1,1,1.045,1.06,1.06,.81,.81,.81,.89,.91,.89,fifthScale,fifthScale,fifthScale][k]*s;
+ piece('head'+k,p.head,a.tilt*rad,ratio*flip*a.look*(i===0?-1:1),ratio,'head');
+ if(a.kind===4){
+   if(a.view===2)paintAccessory(a,i,'pony',piece);
+   if(a.view!==1)paintAccessory(a,i,'j2',piece);
+   paintAccessory(a,i,'j1',piece)
+ }
 }
 function paintArt(ctx,state,hits){
  paintActor(ctx,state,1-state.top,hits);paintActor(ctx,state,state.top,hits)
 }
 function pickArt(hits,q){
  for(let j=hits.length-1;j>=0;j--){
-   const {i,hit,t,pos,r,sx,sy}=hits[j],v=rot(sub(q,pos),-r),scale=t.resolution||1;
-   const x=(v[0]/sx+t.x)*scale,y=(v[1]/sy+t.y)*scale;
+   const {i,hit,t,pos,r,sx,sy,extra}=hits[j],v=rot(sub(q,pos),-r),scale=t.resolution||1;
+   const local=rot([v[0]/sx,v[1]/sy],-extra);
+   const x=(local[0]+t.x)*scale,y=(local[1]+t.y)*scale;
    if(x<0||x>=t.w||y<0||y>=t.h)continue;
-   if(t.resolution&&!t.image.getContext('2d').getImageData(Math.floor(x),Math.floor(y),1,1).data[3])continue;
+   if((t.resolution||fifthKeys.includes(hit)||hit==='head')&&!t.image.getContext('2d').getImageData(Math.floor(x),Math.floor(y),1,1).data[3])continue;
    return [i,hit]
  }
  return null

@@ -1,5 +1,5 @@
 // Original turnaround artwork. These contours follow the outer ink only.
-const cast=['白发双角','黑发黄领','薄荷龙尾','黑发短裙'];
+const cast=['白发双角','黑发黄领','薄荷龙尾','黑发短裙','金发蓝角'];
 const moreHeads=[
 [54,139,289,285,'M61 321 Q80 308 106 307 L126 267 L127 232 L141 246 Q133 195 163 192 Q197 189 188 145 Q214 194 166 207 L160 233 L177 222 L184 229 L211 220 L233 226 L240 213 Q250 195 274 205 Q302 205 281 164 Q308 173 299 205 Q288 231 261 220 L247 234 Q294 252 299 314 L336 326 L309 340 Q335 369 308 386 Q276 401 262 376 L238 405 L242 364 Q189 393 134 349 L135 371 L129 378 L135 416 L116 382 Q80 397 68 371 Q63 350 84 332Z',197,281],
 [379,150,205,300,'M386 320 Q407 311 405 284 L391 301 Q392 256 427 240 L430 228 L451 218 L454 229 L466 227 L476 207 Q485 193 498 198 Q531 207 512 158 Q544 179 527 208 Q517 221 492 217 L485 230 Q554 236 573 306 Q580 339 562 361 Q558 396 515 394 L494 373 L466 375 L417 442 Q438 417 441 372 Q397 361 386 320Z',479,278],
@@ -65,6 +65,7 @@ function initTail(a,i){
 }
 function setKind(a,i,kind){
  a.kind=kind;
+ if(kind===4)initFive(a,i);
  if(kind===0&&!a.p.c1){
   a.p.c1=add(a.p.hip,rot(mul([i?155:-186, -30],a.size/100),a.turn*rad));
   a.p.c2=add(a.p.c1,rot(mul([i?-105:106,157],a.size/100),a.turn*rad))
@@ -73,6 +74,7 @@ function setKind(a,i,kind){
  if(kind===2&&!a.p.q1)initTail(a,i)
 }
 function enabledPoint(a,k,cane){
+ if(fifthKeys.includes(k))return a.kind===4;
  if(/^h[12]$/.test(k))return a.kind===1;
  if(k[0]==='q')return a.kind===2;
  if(k[0]==='c')return a.kind===0&&cane;
@@ -97,8 +99,9 @@ function tailCurve(points){
  }
  out.push(points[n]);return out
 }
-function paintTail(g,p,s,piece){
- const line=tailCurve([p.hip,p.q1,p.q2,p.q3,p.q4,p.q5]);
+function paintTail(g,p,s,piece,blue=false){
+ const keys=blue?blueTail:tailKeys;
+ const line=tailCurve([p.hip,...keys.slice(0,5).map(k=>p[k])]);
  const normals=line.map((a,j)=>{
   let v=sub(line[Math.min(j+1,60)],line[Math.max(j-1,0)]);
   return mul([-v[1],v[0]],s/(len(v)||1))
@@ -124,6 +127,18 @@ function paintTail(g,p,s,piece){
    last=pos;prev=r
   }
   g.fillStyle=color;g.fill(path)
+ }
+ if(blue){
+  const thick=i=>Math.max(5,39-34*(i/60)**1.4+Math.sin(i*1.8)*.7);
+  stroke(0,60,'#19191d',i=>thick(i)+4);
+  stroke(0,60,'#373639',thick);
+  stroke(2,47,'#514d4b',i=>thick(i)*.62, i=>thick(i)*.13);
+  stroke(4,36,'#68615b',i=>thick(i)*.19*(1+.38*Math.sin(i*.8)),i=>thick(i)*.3);
+  for(const sign of [-1,1])stroke(8,16,'#efbe64',()=>4.3,i=>sign*(i-12)*3.7);
+  g.restore();
+  const v=sub(p.b6,p.b5),dir=v[0]>=0?1:-1;
+  piece('brushTip',p.b5,angle(v)- (dir===1?-.24:Math.PI+.24),dir*len(v)/85,s*.68,'body');
+  return
  }
  // Add volume along the middle, preserving the hip and ring diameters.
  const w=i=>19+12*Math.sin(i*.043)+7.5*Math.sin(Math.PI*i/60)**2+.6*Math.sin(i*2.31);

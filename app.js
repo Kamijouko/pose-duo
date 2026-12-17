@@ -15,9 +15,9 @@ init.cane=obj.cane;init.top=obj.top;
 init.actors.forEach((a,i)=>{let b=obj.actors[i];if(![-1,1].includes(b.flip))throw Error();a.flip=b.flip; for(let [k,valid] of Object.entries({view:[0,1,2],look:[1,-1],near:[1,2]})){if(b[k]!==undefined){if(!valid.includes(b[k]))throw Error();a[k]=b[k]}}
 for(let [k,,min,max] of fields){if(!Number.isFinite(b[k])||b[k]<min||b[k]>max)throw Error();a[k]=b[k]}
 const kind=b.kind===undefined?i:b.kind;
-if(![0,1,2,3].includes(kind))throw Error();
+if(!Number.isInteger(kind)||!cast[kind])throw Error();
 delete a.p.c1;delete a.p.c2;
-for(const group of [['c1','c2'],['h1','h2'],tailKeys]){
+for(const group of [['c1','c2'],['h1','h2'],tailKeys,blueTail,ornaments,['mantle']]){
  if(group.some(k=>b.p[k]!==undefined))for(const k of group)a.p[k]=null;
 }
 for(let k in a.p){let p=b.p[k];if(!Array.isArray(p)||p.length!==2||!p.every(n=>Number.isFinite(n)&&Math.abs(n)<1e5))throw Error();a.p[k]=p.slice()}
@@ -52,7 +52,9 @@ for(const el of $('cast').children){
  el.classList.toggle('active',picked);el.setAttribute('aria-pressed',picked)
 }
 $('cane').closest('label').hidden=kind!==0;
-$('tailPanel').hidden=kind!==2;
+$('tailPanel').hidden=kind!==2&&kind!==4;
+$('extras').hidden=kind!==4;
+for(const el of $('extras').children)el.setAttribute('aria-pressed',el.dataset.part===joint);
 for(let n=0;n<3;n++){
  let el=$('pose'+n),cur=actor().view===n;
  el.classList.toggle('active',cur);el.setAttribute('aria-pressed',cur);
@@ -69,7 +71,7 @@ for(let [k] of fields){$(k).value=Math.round(actor()[k]);$(k+'N').value=$(k).val
 $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;$('cane').checked=scene.cane;
 $('joint').innerHTML=Object.entries(labels).filter(([k])=>(k in actor().p||k==='root'||k==='body')&&enabledPoint(actor(),k,scene.cane)).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('');$('joint').value=joint;
 lengthSync();
-$('guide').textContent=joint[0]==='q'?($('linked').checked?'移动这一节会带动后面的尾巴。':'单独拖动青色圆点，或输入长度调整这一节。'):/^h[12]$/.test(joint)?'拖方块只调整裤腿，腿的位置和角度保持不变。':joint==='root'?'拖动胸前的十字圆标，整体移动角色并保留姿势。':joint==='body'?(kind===0?'拖衣服移动人物，手杖留在原处。':'拖衣服移动整个人物。'):$('linked').checked?'已开启「带动末端」，可关闭后独立调节点。':'仅移动选中的点，其余关节保持原位。';
+$('guide').textContent=joint==='mantle'?'拖方块调整左肩披肩，手臂和身体保持不动。':joint==='pony'?'拖动发尾调整马尾和飘带的长度与方向。':/^j[12]$/.test(joint)?'拖动耳环末端，左右耳环互不影响。':/^[qb][1-6]$/.test(joint)?($('linked').checked?'移动这一节会带动后面的尾巴。':'单独拖动青色圆点，或输入长度调整这一节。'):/^h[12]$/.test(joint)?'拖方块只调整裤腿，腿的位置和角度保持不变。':joint==='root'?'拖动胸前的十字圆标，整体移动角色并保留姿势。':joint==='body'?(kind===0?'拖衣服移动人物，手杖留在原处。':'拖衣服移动整个人物。'):$('linked').checked?'已开启「带动末端」，可关闭后独立调节点。':'仅移动选中的点，其余关节保持原位。';
 for(let [k,b] of Object.entries({grid,ref,clean,pick:mode==='pick',pan:mode==='pan'})){$(k).classList.toggle('on',b);$(k).setAttribute('aria-pressed',b)}
 $('blend').hidden=!ref||clean;rangeVal($('opacity'));view.classList.toggle('pan',space||mode==='pan'||clean);
 }
@@ -95,18 +97,23 @@ function rootHandle(i){
 }
 function showHandles(i){const a=scene.actors[i],c=colors[i];let html=rootHandle(i);
 for(let k of keys(i)){let pt=[0,0],chosen=i===active&&k===joint;
-if(k[0]==='q'){
+if(/^[qb][1-6]$/.test(k)){
  const r=(sw<560?4.6:5.6)+(chosen?1.6:0);
  html+='<g data-actor="'+i+'" data-hit="'+k+'" aria-label="'+labels[k]+'"><title>'+labels[k]+'</title>'+
  (chosen?circ(pt,r+5,'#06796c44','#06796c',1):'')+circ(pt,r,'#08786b','white',1.6)+circ(pt,2,chosen?'#ffce59':'#adf9df')+'</g>';continue
 }
-if(/^h[12]$/.test(k)){
+if(k==='mantle'||/^h[12]$/.test(k)){
  const r=(sw<560?4.5:5.6)+(chosen?1.5:0);
  html+='<g data-actor="'+i+'" data-hit="'+k+'" aria-label="'+labels[k]+'"><title>'+labels[k]+'</title>'+
  (chosen?circ(pt,r+6,c+'33',c,1):'')+
  '<rect x="'+(-r)+'" y="'+(-r)+'" width="'+(2*r)+'" height="'+(2*r)+'" rx="2" fill="'+c+'" stroke="white" stroke-width="1.6"/>'+
  '<path d="M-2.5 0H2.5" stroke="white" stroke-width="1.6" stroke-linecap="round"/></g>';
  continue
+}
+if(ornaments.includes(k)){
+ const r=(sw<560?5:6)+(chosen?1.5:0);
+ html+='<g data-actor="'+i+'" data-hit="'+k+'" aria-label="'+labels[k]+'"><title>'+labels[k]+'</title>'+
+ (chosen?circ(pt,r+5,'#5448c833','#5546ae',1):'')+circ(pt,r,'#5546ae','white',1.6)+circ(pt,2,'white')+'</g>';continue
 }
 if(/^[ft]/.test(k)){
  let v=(sw<560?3.7:4.9)+(chosen?1.5:0);
@@ -159,14 +166,18 @@ function fit(){z=1;delta=[0,0];draw()}
 function transform(b,ratio,deg,mirror=false){let a=actor(),center=rootOf(b);
 for(let k in b.p){let q=sub(b.p[k],center);if(mirror)q[0]*=-1;a.p[k]=add(center,mul(rot(q,deg*rad),ratio))}
 a.tilt=norm((mirror?-b.tilt:b.tilt)+deg);a.turn=norm((mirror?-b.turn:b.turn)+deg);if(mirror)a.flip=-b.flip}
-function adjust(k,v,b){if(k==='size'){transform(b,v/b.size,0);actor().size=v}else if(k==='tilt')actor().tilt=v;else {transform(b,1,v-b.turn);actor().turn=v}}
+function adjust(k,v,b){if(k==='size'){transform(b,v/b.size,0);actor().size=v}else if(k==='tilt')changeHead(actor(),active,'tilt',v);else {transform(b,1,v-b.turn);actor().turn=v}}
 function move(b,k,d,linked=false){
  const o=b.p,p=actor().p,shift=u=>p[u]=add(o[u],d);
  if(k==='root'){for(const u in o)shift(u);return}
  if(k==='body'||k==='staff'){for(let u in o)if((k==='staff')===u.startsWith('c'))shift(u);return}
  shift(k);
+ if(o.j1&&(k==='head'||(linked&&k==='neck')))ornaments.forEach(shift);
+ if(o.mantle&&(k==='s2'||(linked&&k==='neck')))shift('mantle');
  if(k==='hip'&&o.q1)tailKeys.forEach(shift);
+ if(k==='hip'&&o.b1)blueTail.forEach(shift);
  if(!linked)return;
+ if(blueTail.includes(k))blueTail.slice(Number(k[1])).forEach(shift);
  if(k[0]==='q')tailKeys.slice(Number(k[1])).forEach(shift);
  const j=k[1];
  const chain={s:'ewt',e:'wt',w:'t',k:'af',a:'f'}[k[0]];
@@ -179,7 +190,8 @@ function segment(b=actor(),k=joint,i=active){
  let pos,label;
  if(k==='head'){pos=p.neck;label='头颈间距'}
  else if(k==='hip'||k==='neck'){pos=p[k==='hip'?'neck':'hip'];label='躯干长度'}
- else if(k[0]==='q'){pos=k==='q1'?p.hip:p['q'+(Number(k[1])-1)];label=k==='q6'?'尾尖长度':'尾节长度'}
+ else if(k==='mantle'||ornaments.includes(k)){pos=accessoryBase(b,i,k);label=k==='mantle'?'披肩长度':k==='pony'?'马尾长度':'耳环长度'}
+ else if(/^[qb][1-6]$/.test(k)){pos=k[1]==='1'?p.hip:p[k[0]+(Number(k[1])-1)];label=k[1]==='6'?'尾尖长度':'尾节长度'}
  else if(k==='c1'||k==='c2'){pos=p[k==='c1'?'c2':'c1'];label='手杖长度'}
  else {
   const j=k[1],id=k[0],src={s:'neck',e:'s'+j,w:'e'+j,t:'w'+j,a:'k'+j,f:'a'+j}[id];
@@ -450,19 +462,22 @@ async function openFile(f){
 $('file').onchange=e=>{const file=e.target.files[0];openFile(file);e.target.value=''};
 $('openPane').ondragover=e=>e.preventDefault();
 $('openPane').ondrop=e=>{e.preventDefault();openFile(e.dataTransfer.files[0])};
-for(let n=0;n<3;n++)$('pose'+n).onclick=()=>change(()=>{actor().view=n});
-$('look').onclick=()=>change(()=>actor().look*=-1);
+for(let n=0;n<3;n++)$('pose'+n).onclick=()=>change(()=>{changeHead(actor(),active,'view',n)});
+$('look').onclick=()=>change(()=>changeHead(actor(),active,'look',-actor().look));
 $('leg').onclick=()=>change(()=>{actor().near=3-actor().near;joint='k'+actor().near});
 $('export').disabled=true;
-$('tailReset').onclick=()=>change(()=>{initTail(actor(),active);joint='q3'});
-buildSprites().then(buildCast).then(()=>{
+$('tailReset').onclick=()=>change(()=>{if(actor().kind===4){initBlueTail(actor(),active);joint='b3'}else{initTail(actor(),active);joint='q3'}});
+for(const btn of $('extras').children)btn.onclick=()=>{
+ clean=false;mode='pick';$('dots').checked=true;select(active,btn.dataset.part)
+};
+Promise.all([buildSprites().then(buildCast),buildFive()]).then(()=>{
   view.innerHTML='<g id="live"></g>';
   for(let n=0;n<3;n++)$('pose'+n).insertAdjacentHTML('afterbegin','<img alt="" draggable="false">');
   for(let i=0;i<2;i++)$('char'+i).insertAdjacentHTML('afterbegin','<img alt="" draggable="false" style="transform:scaleX('+(i?1:-1)+')" src="'+sprites['head'+(3*i)].url+'">');
   cast.forEach((name,i)=>{
     const btn=document.createElement('button');
-    btn.dataset.kind=i;btn.title=name;btn.setAttribute('aria-label','角色'+'一二三四'[i]+' · '+name);
-    btn.innerHTML='<img alt="" draggable="false" src="'+sprites['head'+i*3].url+'"><span>角色'+'一二三四'[i]+'</span>';
+    btn.dataset.kind=i;btn.title=name;btn.setAttribute('aria-label','角色'+'一二三四五'[i]+' · '+name);
+    btn.innerHTML='<img alt="" draggable="false" src="'+sprites['head'+i*3].url+'"><span>角色'+'一二三四五'[i]+'</span>';
     btn.onclick=()=>change(()=>{setKind(actor(),active,i);joint='root';clean=false;mode='pick'});
     $('cast').append(btn)
   });

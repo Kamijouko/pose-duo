@@ -18,7 +18,7 @@ function originalHead(img,spec,n){
   ctx.drawImage(img,-x,-y);mask.translate(-x,-y);mask.fill(line);
   const core=mask.getImageData(0,0,w,h).data, pixels=ctx.getImageData(0,0,w,h),a=pixels.data;
   // Keep the actual ink grain either side of the traced edge. Never key out eye whites.
-  mask.lineWidth=9;mask.lineJoin='round';mask.stroke(line);
+  mask.lineWidth=n>=12?13:9;mask.lineJoin='round';mask.stroke(line);
   const band=mask.getImageData(0,0,w,h).data;
   mask.clearRect(x,y,w,h);mask.stroke(line);const rim=mask.getImageData(0,0,w,h).data;
   const exterior=new Uint8Array(w*h),q=[],dark=new Uint8Array(w*h);
@@ -34,7 +34,7 @@ function originalHead(img,spec,n){
   for(let m=0;m<q.length;m++){let j=q[m];visit(j-1);visit(j+1);visit(j-w);visit(j+w)}
   const trim=[
     [137,220,356],[380,432,347],[589,667,355],
-    [894,972,320],[1131,1188,322],[1333,1426,319], [137,233,370],[452,504,367],[716,799,380],[1034,1154,365],[1280,1394,363],[1540,1654,366]
+    [894,972,320],[1131,1188,322],[1333,1426,319], [137,233,370],[452,504,367],[716,799,380],[1034,1154,365],[1280,1394,363],[1540,1654,366],[200,426,445],[594,773,445],[1032,1252,446]
   ][n];
   for(let j=0;j<w*h;j++){
     let k=j*4,X=x+j%w,Y=y+Math.floor(j/w);
@@ -46,11 +46,22 @@ function originalHead(img,spec,n){
     if(!exterior[j]&&!(edge&&rim[k+3]&&a[k+1]>95&&!core[k+3]))continue
     if(core[k+3]&&n===1&&X>388&&X<432&&Y>333)continue;
     const v=(a[k]+a[k+1]+a[k+2])/3;
-    let opacity=Math.min(1,Math.max(0,(230-v)/204));
+    const paper=n>=12&&Y>=203&&Y<=210?173:230;
+    let opacity=Math.min(1,Math.max(0,(paper-v)/(paper-26)));
     for(let z=0;z<3;z++)a[k+z]=Math.max(0,a[k+z]-(1-opacity)*221);
     a[k+3]=opacity*band[k+3]
   }
-  ctx.putImageData(pixels,0,0);register('head'+n,c,cx-x,cy-y)
+  ctx.putImageData(pixels,0,0);
+  if(n===13){
+    // Complete the hair behind the movable near-side earring.
+    ctx.save();ctx.translate(-x,-y);ctx.globalCompositeOperation='destination-over';
+    ctx.strokeStyle='#181617';ctx.lineWidth=4;
+    ctx.stroke(new Path2D('M688 479 Q715 481 744 474'));
+    ctx.fillStyle='#ffebcb';
+    ctx.fill(new Path2D('M688 478 L693 432 L735 432 L743 473 Q718 479 688 478Z'));
+    ctx.restore()
+  }
+  register('head'+n,c,cx-x,cy-y)
 }
 function tile(img,id,x,y,w,h,cx,cy){
   const c=canvasOf(w,h);c.getContext('2d').drawImage(img,-x,-y);register(id,c,cx-x,cy-y)
