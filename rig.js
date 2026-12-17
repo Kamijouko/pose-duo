@@ -104,16 +104,20 @@ function getCoat(a,i,u,d,s){
  }).sort((l,r)=>l[0]-r[0]);
  const cache=coatCache[i],key=id+shoulder.flat().map(x=>Math.round(x*100)).join('/');
  if(cache.key===key)return {texture:cache.texture,sx,sy};
- const at=[82,99,91,99][a.kind],top=[35,47,84,62][a.kind];
+ const at=[82,99,60,99][a.kind],top=[35,47,84,62][a.kind];
  const delta=shoulder.map(([x,y],j)=>{
    const sign=j?1:-1;
    return [(Math.max(at*.35,x*sign)-at)*sign,Math.min(365,y-top)]
  });
- const xx=[-src.x,-at,0,at,src.w-src.x],yy=[-src.y,top,126,280,480];
+ // Keep the tie anchored while the outer blue fabric follows the sleeve.
+ const xx=a.kind===2?[-src.x,-at,-32,0,32,at,src.w-src.x]:[-src.x,-at,0,at,src.w-src.x];
+ const yy=[-src.y,top,126,280,480];
  const target=([x,y])=>{
    if(!x)return [x,y];
    const [dx,dy]=delta[x<0?0:1];
-   const f=y<=top?1:y>=480?0:(480-y)/(480-top);
+   const inner=Math.abs(x)<at;
+   const weight=inner?(dx*x<0?Math.abs(x)/at:.07):1;
+   const f=weight*(y<=top?1:y>=480?0:(480-y)/(480-top));
    return [x+dx*f,y+dy*f]
  };
  const left=Math.ceil(src.x+Math.max(0,-delta[0][0]))+2,right=Math.ceil(src.w-src.x+Math.max(0,delta[1][0]))+2;
@@ -137,7 +141,7 @@ function getCoat(a,i,u,d,s){
    g.drawImage(src.image,x,y,tw,th,x-src.x,y-src.y,tw,th);g.restore()
  }
  for(let j=1;j<yy.length;j++)for(let col=1;col<xx.length;col++){
-   const l=xx[col-1],r=xx[col],t=yy[j-1],b=yy[j],out=col<3?l:r,inn=col<3?r:l;
+   const l=xx[col-1],r=xx[col],t=yy[j-1],b=yy[j],out=r<=0?l:r,inn=r<=0?r:l;
    patch([out,t],[inn,t],[out,b]);patch([inn,b],[out,b],[inn,t])
  }
  const h0=src.h-src.y-478;
@@ -168,7 +172,7 @@ function paintActor(ctx,state,i,hits){
    // Always draw the complete thigh. The trouser texture only masks the part it covers.
    if(arm&&a.kind===2){
      const axis=angle(sub(wrist,elbow)),cap=add(wrist,rot([-10*s,0],axis));
-     paintSleeve(ctx,root,elbow,cap,s,piece);
+     paintSleeve(ctx,root,elbow,cap,s,piece,j);
      const dx=j===1?309:254,dy=j===1?-24:-15;
      piece(j===1?'mintpoint':'mintrelax',wrist,theta,r/Math.hypot(dx,dy),side*s*.18,'body',-Math.atan2(dy,dx));
      piece('cuff',wrist,axis-2.25,1.13*s,s,'body');return

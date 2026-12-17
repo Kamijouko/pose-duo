@@ -15,7 +15,27 @@ async function buildCast(){
   const c=canvasOf(w,h),g=c.getContext('2d');g.translate(x,y);g.scale(sx,sy);g.translate(-cx,-cy);
   g.clip(new Path2D(path));g.drawImage(sheet,0,0);register(id,c,x,y)
  }
- cut('robeC','M173 374 L208 374 L212 383 L221 384 L237 401 L255 418 L223 440 L269 585 L256 581 L251 588 L241 568 L233 594 L202 583 L188 591 L182 565 L158 594 L153 582 L144 590 L138 575 L116 588 L165 442 L133 423 L159 400 L172 383Z',193,380,212,36,424,686,2.52,2.75);
+ // Only the collar, tie and blue tunic belong in the shoulder warp.
+ // The three-pixel ink border follows the seam, not the outside of the arm.
+ cut('robeC','M183 377 L209 377 L209 382 L218 382 L235 402 L221 412 L216 409 Q220 434 228 457 L239 498 L255 551 L266 584 L256 581 L251 588 L241 568 L233 594 L202 583 L188 591 L182 565 L158 594 L153 582 L144 590 L138 575 L117 585 Q136 546 149 501 L161 455 L174 410 L170 412 L156 404 L161 392 L173 381 L183 383Z',195,380,212,36,424,686,2.52,2.75);
+ // Sample the two ink bands separately. The top edge that was covered by
+ // the collar gets an ink underlay so raising a sleeve never exposes paper.
+ function shoulderBand(id,cx,cy,angle){
+  const c=canvasOf(100,68),g=c.getContext('2d');
+  g.translate(50,34);g.scale(2,2);
+  const shape=new Path2D('M-19 -11 Q-14 -12 -6 -11 L9 -11.7 L18 -11 L20 3 L21.4 10.5 Q11 12.2 2 11.5 L-8 12 L-18 11 L-21 11.4 L-20 4Z');
+  g.fillStyle='#100f10';g.fill(shape);g.clip(shape);
+  g.rotate(-angle);g.drawImage(sheet,-cx,-cy);
+  const pix=g.getImageData(0,0,c.width,c.height),data=pix.data;
+  for(let i=0;i<data.length;i+=4){
+   if(data[i+3]&&Math.max(data[i],data[i+1],data[i+2])>36){
+    data[i]=14;data[i+1]=13;data[i+2]=14
+   }
+  }
+  g.putImageData(pix,0,0);register(id,c,50,34)
+ }
+ shoulderBand('band1',233,420,-.49);
+ shoulderBand('band2',157,419,.46);
  cut('robeD','M1034 397 L1066 373 L1107 370 L1119 366 L1147 376 L1151 405 L1133 414 L1125 416 L1168 611 Q1096 648 1001 614 L1045 407Z',1084,374,218,35,436,694,2.58,2.31);
  // Wrist, spike and ring are independent so the ring stays round when stretched.
  cut('cuff','M46 515 L56 505 L92 534 L82 545Z',64,530,38,26,76,53,1,1);
@@ -105,7 +125,8 @@ function paintTail(g,p,s,piece){
   }
   g.fillStyle=color;g.fill(path)
  }
- const w=i=>19+12*Math.sin(i*.043)+.6*Math.sin(i*2.31);
+ // Add volume along the middle, preserving the hip and ring diameters.
+ const w=i=>19+12*Math.sin(i*.043)+7.5*Math.sin(Math.PI*i/60)**2+.6*Math.sin(i*2.31);
  stroke(0,60,'#141515',i=>w(i)+6);
  stroke(0,60,'#218e7f',w);
  stroke(1,59,'#47b3a0',i=>w(i)*.78,i=>2+Math.sin(i*.41));
@@ -119,14 +140,14 @@ function paintTail(g,p,s,piece){
  piece('spike',p.q5,theta,s*.94,len(v)/54.6,'body',-.41);
  piece('ring',p.q5,theta-.34,s*.94,s*.94,'body')
 }
-function paintSleeve(g,a,b,c,s,piece){
+function paintSleeve(g,a,b,c,s,piece,side){
  const r=[17,25,34].map(n=>n*s),pts=[a,b,c],u=angle(sub(b,a)),v=angle(sub(c,b)),path=new Path2D();
  function edge(i,theta,sign){return add(pts[i],rot([0,sign*r[i]],theta))}
  for(let j=0;j<2;j++){
   const t=j?v:u;
   path.moveTo(...edge(j,t,-1));path.lineTo(...edge(j+1,t,-1));path.lineTo(...edge(j+1,t,1));path.lineTo(...edge(j,t,1));path.closePath();
  }
- for(let j=0;j<2;j++){path.moveTo(pts[j][0]+r[j],pts[j][1]);path.arc(...pts[j],r[j],0,Math.PI*2)}
+ path.moveTo(b[0]+r[1],b[1]);path.arc(...b,r[1],0,Math.PI*2);
  g.save();g.lineJoin='round';g.lineWidth=5*s;g.strokeStyle='#141416';g.stroke(path);
  g.fillStyle='#514f50';g.fill(path);g.clip(path);
  for(let j=0;j<2;j++){
@@ -135,7 +156,9 @@ function paintSleeve(g,a,b,c,s,piece){
   const over=j?r[j]:r[0];
   g.drawImage(sprites.fabric.image,0,144*j,120,144,-w,-over,2*w,l+over+(j?0:r[1]));g.restore()
  }
- g.translate(...a);g.rotate(u);g.fillStyle='#161617';g.fillRect(-r[0],-r[1],r[0]*1.88,r[1]*2);
  g.restore();
+ // The band is part of the sleeve, perpendicular to the upper arm.
+ const axis=dist(a,b)>.01?u:v;
+ piece('band'+side,add(a,rot([3*s,0],axis)),axis-Math.PI/2,.55*s,.56*s,'body');
  g.save();g.translate(...c);g.rotate(v);g.fillStyle='#121214';g.fillRect(-5*s,-r[2],6*s,2*r[2]);g.restore()
 }
