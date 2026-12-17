@@ -65,6 +65,10 @@ function initTail(a,i){
 }
 function setKind(a,i,kind){
  a.kind=kind;
+ if(a.parts?.[kind]){
+  const order=a.parts[kind];
+  a.near=order.indexOf('leg1')>order.indexOf('leg2')?1:2
+ }
  if(kind===4)initFive(a,i);
  if(kind===0&&!a.p.c1){
   a.p.c1=add(a.p.hip,rot(mul([sideOf(a,i)?155:-186, -30],a.size/100),a.turn*rad));

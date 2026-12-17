@@ -1,4 +1,4 @@
-const W=1536,H=697, colors=['#eb592c','#2778cc','#087e6a','#8650bc','#af3871','#997012','#167594','#6065b6'],ink='#202024',rad=Math.PI/180;
+const colors=['#eb592c','#2778cc','#087e6a','#8650bc','#af3871','#997012','#167594','#6065b6'],ink='#202024',rad=Math.PI/180;
 const add=(a,b)=>a.map((v,i)=>v+b[i]), sub=(a,b)=>a.map((v,i)=>v-b[i]), mul=(a,b)=>a.map(v=>v*b),
 rot=([x,y],a)=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)],len=a=>Math.hypot(...a),angle=a=>Math.atan2(a[1],a[0]),dist=(a,b)=>len(sub(a,b)),mid=(a,b)=>mul(add(a,b),.5),norm=a=>((a+540)%360+360)%360-180;
 const actorColor=i=>colors[i%colors.length];
@@ -12,6 +12,72 @@ function stack(state,order){
  state.top=order[order.length-1];
  if(order.length>2)state.layers=order;
  else delete state.layers
+}
+// Painter order, back to front. Keep the two sleeves and their armbands together.
+function defaultParts(a){
+ const k=a.kind,parts=[];
+ if(k===2||k===4)parts.push('tail');
+ if(k===4&&a.view!==2)parts.push('pony');
+ if(k===0)parts.push('staff');
+ for(const j of [3-a.near,a.near]){
+  parts.push('leg'+j);
+  if(k===1)parts.push('pant'+j)
+ }
+ parts.push('arm2','arm1','body');
+ if(k===4){
+  parts.push('mantle');
+  if(a.view===1)parts.push('j2');
+ }
+ parts.push('head');
+ if(k===4){
+  if(a.view===2)parts.push('pony');
+  if(a.view!==1)parts.push('j2');
+  parts.push('j1')
+ }
+ return parts
+}
+function partsFor(a){return a.parts?.[a.kind]??defaultParts(a)}
+function putParts(a,list){
+ a.near=list.indexOf('leg1')>list.indexOf('leg2')?1:2;
+ (a.parts??={})[a.kind]=list
+}
+function resetParts(a){
+ if(!a.parts)return;
+ delete a.parts[a.kind];
+ if(!Object.keys(a.parts).length)delete a.parts
+}
+function toggleLeg(a){
+ if(!a.parts?.[a.kind]){a.near=3-a.near;return}
+ putParts(a,partsFor(a).map(id=>/^(leg|pant)[12]$/.test(id)?id.slice(0,-1)+(3-Number(id.at(-1))):id))
+}
+function armsOver(a,front){
+ const order=partsFor(a),arms=order.filter(k=>k.startsWith('arm'));
+ const rest=order.filter(k=>!arms.includes(k));
+ rest.splice(rest.indexOf('body')+Number(front),0,...arms);
+ putParts(a,rest)
+}
+function importParts(a,parts){
+ if(parts===undefined)return;
+ if(!parts||typeof parts!=='object'||Array.isArray(parts))throw Error();
+ for(const [k,order] of Object.entries(parts)){
+  if(!/^[0-4]$/.test(k))throw Error();
+  const allowed=defaultParts({...a,kind:+k});
+  if(!Array.isArray(order)||order.length!==allowed.length||new Set(order).size!==order.length||!order.every(id=>allowed.includes(id)))throw Error();
+  (a.parts??={})[k]=order.slice()
+ }
+}
+const defaultSize=[1536,697];
+function sizeOf(state){return state.canvas??defaultSize}
+function validSize(v){return Array.isArray(v)&&v.length===2&&v.every(n=>Number.isInteger(n)&&n>=64&&n<=4096)}
+function shiftPose(a,offset){
+ for(const k in a.p)a.p[k]=add(a.p[k],offset)
+}
+function reframe(state,size){
+ if(!validSize(size))throw Error();
+ const offset=mul(sub(size,sizeOf(state)),.5);
+ for(const a of state.actors)shiftPose(a,offset);
+ if(size[0]===defaultSize[0]&&size[1]===defaultSize[1])delete state.canvas;
+ else state.canvas=size.slice()
 }
 // Load a fresh copy on every reset. Legacy poses have no explicit cuff anchors.
 function basePose(){return {
@@ -200,34 +266,34 @@ function paintActor(ctx,state,i,hits){
        piece('guard',elbow,angle(tibia)-Math.PI/2,flip*s*.69,len(tibia)/118,'body')
      }
      piece('shoe'+j,wrist,theta,(j===1?-1:1)*r/(j===1?206:205),s*.175,'body');
-     if(a.kind===1){
-       const v=sub(p['h'+j],root),cuff=len(v);
-       piece('pant'+j,root,angle(v)-Math.PI/2,flip*s*.215,cuff/270,'body')
-     }
    }
  }
- if(a.kind===4){
-   paintTail(ctx,p,s,piece,true);
-   if(a.view!==2)paintAccessory(a,i,'pony',piece);
- }
- if(a.kind===2)paintTail(ctx,p,s,piece);
- if(a.kind===0&&hasCane(state,a)){
-   bone(p.c1,p.c2,8,'staffInk','staff');ctx.save();ctx.translate(...p.c1);ctx.rotate(angle(sub(p.c2,p.c1))-Math.PI/2);ctx.scale(s,s);
-   ctx.lineWidth=7;ctx.lineCap='round';ctx.strokeStyle='#171719';ctx.stroke(new Path2D('M-16 9 Q-21 -12 -1 -12 Q16 -13 15 5 M0 -10 L0 3'));ctx.restore()
- }
- limb(3-a.near,false);limb(a.near,false);limb(2,true);limb(1,true);bone(p.head,p.neck,13);
- const coat=getCoat(a,i,u,d,s);
- piece(coat.texture,p.neck,u,coat.sx,coat.sy,'body');
- if(a.kind===4){
-   paintAccessory(a,i,'mantle',piece);
-   if(a.view===1)paintAccessory(a,i,'j2',piece);
- }
- const k=a.kind*3+a.view,ratio=[.99,1,1,1.045,1.06,1.06,.81,.81,.81,.89,.91,.89,fifthScale,fifthScale,fifthScale][k]*s;
- piece('head'+k,p.head,a.tilt*rad,ratio*headSign(a,i),ratio,'head');
- if(a.kind===4){
-   if(a.view===2)paintAccessory(a,i,'pony',piece);
-   if(a.view!==1)paintAccessory(a,i,'j2',piece);
-   paintAccessory(a,i,'j1',piece)
+ for(const part of partsFor(a)){
+  switch(part){
+   case 'tail':paintTail(ctx,p,s,piece,a.kind===4);break;
+   case 'pony':case 'j1':case 'j2':case 'mantle':paintAccessory(a,i,part,piece);break;
+   case 'staff':
+    if(hasCane(state,a)){
+     bone(p.c1,p.c2,8,'staffInk','staff');ctx.save();ctx.translate(...p.c1);ctx.rotate(angle(sub(p.c2,p.c1))-Math.PI/2);ctx.scale(s,s);
+     ctx.lineWidth=7;ctx.lineCap='round';ctx.strokeStyle='#171719';ctx.stroke(new Path2D('M-16 9 Q-21 -12 -1 -12 Q16 -13 15 5 M0 -10 L0 3'));ctx.restore()
+    }
+    break;
+   case 'leg1':case 'leg2':limb(+part.at(-1),false);break;
+   case 'arm1':case 'arm2':limb(+part.at(-1),true);break;
+   case 'pant1':case 'pant2':{
+    const j=+part.at(-1),root=thighRoot(a,i,j),v=sub(p['h'+j],root);
+    piece(part,root,angle(v)-Math.PI/2,flip*s*.215,len(v)/270,'body');break
+   }
+   case 'body':{
+    bone(p.head,p.neck,13);
+    const coat=getCoat(a,i,u,d,s);
+    piece(coat.texture,p.neck,u,coat.sx,coat.sy,'body');break
+   }
+   case 'head':{
+    const k=a.kind*3+a.view,ratio=[.99,1,1,1.045,1.06,1.06,.81,.81,.81,.89,.91,.89,fifthScale,fifthScale,fifthScale][k]*s;
+    piece('head'+k,p.head,a.tilt*rad,ratio*headSign(a,i),ratio,'head');break
+   }
+  }
  }
 }
 function paintArt(ctx,state,hits){
