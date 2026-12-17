@@ -68,7 +68,7 @@ function basePose(){return {
   ]
 }}
 function start(){
- const scene=basePose();
+ const scene=basePose();scene.actors.forEach((a,i)=>a.kind=i);
  initHems(scene.actors[1]);
  return scene
 }
@@ -97,14 +97,14 @@ function thighRoot(a,i,j){
 // character, a hand or a foot never requires retessellating its coat.
 const coatCache=[{},{}];
 function getCoat(a,i,u,d,s){
- const p=a.p,id=i?'robeB':'robeA',src=sprites[id],sx=(i?.344:.35)*s*a.flip,sy=Math.max(.001,d/(i?589:570));
+ const p=a.p,id=['robeA','robeB','robeC','robeD'][a.kind],src=sprites[id],sx=[.35,.344,.35,.34][a.kind]*s*a.flip,sy=Math.max(.001,d/([570,589,554,577][a.kind]));
  const shoulder=[p.s1,p.s2].map(q=>{
    const v=rot(sub(q,p.neck),-u);
    return [v[0]/sx,v[1]/sy]
  }).sort((l,r)=>l[0]-r[0]);
- const cache=coatCache[i],key=shoulder.flat().map(x=>Math.round(x*100)).join('/');
+ const cache=coatCache[i],key=id+shoulder.flat().map(x=>Math.round(x*100)).join('/');
  if(cache.key===key)return {texture:cache.texture,sx,sy};
- const at=i?99:82,top=i?47:35;
+ const at=[82,99,91,99][a.kind],top=[35,47,84,62][a.kind];
  const delta=shoulder.map(([x,y],j)=>{
    const sign=j?1:-1;
    return [(Math.max(at*.35,x*sign)-at)*sign,Math.min(365,y-top)]
@@ -166,6 +166,13 @@ function paintActor(ctx,state,i,hits){
    const root=arm?p['s'+j]:thighRoot(a,i,j),elbow=p[(arm?'e':'k')+j],wrist=p[(arm?'w':'a')+j],tip=p[(arm?'t':'f')+j];
    const v=sub(tip,wrist),r=len(v),theta=angle(v),side=v[0]>0?1:-1;
    // Always draw the complete thigh. The trouser texture only masks the part it covers.
+   if(arm&&a.kind===2){
+     const axis=angle(sub(wrist,elbow)),cap=add(wrist,rot([-10*s,0],axis));
+     paintSleeve(ctx,root,elbow,cap,s,piece);
+     const dx=j===1?309:254,dy=j===1?-24:-15;
+     piece(j===1?'mintpoint':'mintrelax',wrist,theta,r/Math.hypot(dx,dy),side*s*.18,'body',-Math.atan2(dy,dx));
+     piece('cuff',wrist,axis-2.25,1.13*s,s,'body');return
+   }
    bone(root,elbow,arm?7:8,arm?'arm':'shin');
    bone(elbow,wrist,arm?7:8,arm?'shin':'arm');
    if(arm){
@@ -173,20 +180,21 @@ function paintActor(ctx,state,i,hits){
      piece(j===1?'point':'relax',wrist,theta,r/Math.hypot(dx,dy),side*s*(j===1?.19:.16),'body',-Math.atan2(dy,dx))
    }else{
      piece('shoe'+j,wrist,theta,(j===1?-1:1)*r/(j===1?206:205),s*.175,'body');
-     if(i===1){
+     if(a.kind===1){
        const v=sub(p['h'+j],root),cuff=len(v);
        piece('pant'+j,root,angle(v)-Math.PI/2,flip*s*.215,cuff/270,'body')
      }
    }
  }
- if(i===0&&state.cane){
+ if(a.kind===2)paintTail(ctx,p,s,piece);
+ if(a.kind===0&&state.cane){
    bone(p.c1,p.c2,8,'staffInk','staff');ctx.save();ctx.translate(...p.c1);ctx.rotate(angle(sub(p.c2,p.c1))-Math.PI/2);ctx.scale(s,s);
    ctx.lineWidth=7;ctx.lineCap='round';ctx.strokeStyle='#171719';ctx.stroke(new Path2D('M-16 9 Q-21 -12 -1 -12 Q16 -13 15 5 M0 -10 L0 3'));ctx.restore()
  }
  limb(3-a.near,false);limb(a.near,false);limb(2,true);limb(1,true);bone(p.head,p.neck,13);
  const coat=getCoat(a,i,u,d,s);
  piece(coat.texture,p.neck,u,coat.sx,coat.sy,'body');
- const k=i*3+a.view,ratio=[.99,1,1,1.045,1.06,1.06][k]*s;
+ const k=a.kind*3+a.view,ratio=[.99,1,1,1.045,1.06,1.06,.81,.81,.81,.89,.91,.89][k]*s;
  piece('head'+k,p.head,a.tilt*rad,ratio*flip*a.look*(i===0?-1:1),ratio,'head')
 }
 function paintArt(ctx,state,hits){

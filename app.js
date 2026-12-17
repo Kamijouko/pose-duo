@@ -14,11 +14,14 @@ const init=basePose();if(obj?.version!==1||![0,1].includes(obj.top)||typeof obj.
 init.cane=obj.cane;init.top=obj.top;
 init.actors.forEach((a,i)=>{let b=obj.actors[i];if(![-1,1].includes(b.flip))throw Error();a.flip=b.flip; for(let [k,valid] of Object.entries({view:[0,1,2],look:[1,-1],near:[1,2]})){if(b[k]!==undefined){if(!valid.includes(b[k]))throw Error();a[k]=b[k]}}
 for(let [k,,min,max] of fields){if(!Number.isFinite(b[k])||b[k]<min||b[k]>max)throw Error();a[k]=b[k]}
-if(i===1){
- for(const k of ['h1','h2'])if(b.p[k]!==undefined)a.p[k]=null
+const kind=b.kind===undefined?i:b.kind;
+if(![0,1,2,3].includes(kind))throw Error();
+delete a.p.c1;delete a.p.c2;
+for(const group of [['c1','c2'],['h1','h2'],tailKeys]){
+ if(group.some(k=>b.p[k]!==undefined))for(const k of group)a.p[k]=null;
 }
 for(let k in a.p){let p=b.p[k];if(!Array.isArray(p)||p.length!==2||!p.every(n=>Number.isFinite(n)&&Math.abs(n)<1e5))throw Error();a.p[k]=p.slice()}
-if(i===1)initHems(a)
+setKind(a,i,kind)
 });return init}
 // Preserve user edits, but replace untouched copies of the previous default.
 try{
@@ -34,10 +37,26 @@ function select(i,k='root'){active=i;joint=k;sync();draw()}
 function rangeVal(el){el.style.setProperty('--val',((+el.value-el.min)/(el.max-el.min)*100)+'%')}
 function sync(){
 if(!ready)return;
+if(!enabledPoint(actor(),joint,scene.cane))joint='root';
+const kind=actor().kind;
+for(let i=0;i<2;i++){
+ const el=$('char'+i),id=scene.actors[i].kind;
+ el.setAttribute('aria-pressed',active===i);
+ if(el.dataset.kind!==String(id)){
+  el.querySelector('img').src=sprites['head'+id*3].url;
+  el.querySelector('span').textContent=cast[id];el.dataset.kind=id;
+ }
+}
+for(const el of $('cast').children){
+ const picked=Number(el.dataset.kind)===kind;
+ el.classList.toggle('active',picked);el.setAttribute('aria-pressed',picked)
+}
+$('cane').closest('label').hidden=kind!==0;
+$('tailPanel').hidden=kind!==2;
 for(let n=0;n<3;n++){
  let el=$('pose'+n),cur=actor().view===n;
  el.classList.toggle('active',cur);el.setAttribute('aria-pressed',cur);
- let img=el.querySelector('img'),idx=3*active+n;
+ let img=el.querySelector('img'),idx=3*kind+n;
  if(img.dataset.frame!==String(idx)){img.src=sprites['head'+idx].url;img.dataset.frame=idx+''}
  img.style.transform='scaleX('+(actor().flip*actor().look*(active?1:-1))+')'
 }
@@ -48,9 +67,9 @@ document.documentElement.style.setProperty('--theme',colors[active]);document.do
 for(let i=0;i<2;i++)$('char'+i).classList.toggle('active',active===i);
 for(let [k] of fields){$(k).value=Math.round(actor()[k]);$(k+'N').value=$(k).value;rangeVal($(k))}
 $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;$('cane').checked=scene.cane;
-$('joint').innerHTML=Object.entries(labels).filter(([k])=>(k in actor().p||k==='root'||k==='body')&&(!k.startsWith('c')||scene.cane)).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('');$('joint').value=joint;
+$('joint').innerHTML=Object.entries(labels).filter(([k])=>(k in actor().p||k==='root'||k==='body')&&enabledPoint(actor(),k,scene.cane)).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('');$('joint').value=joint;
 lengthSync();
-$('guide').textContent=/^h[12]$/.test(joint)?'拖方块只调整裤腿，腿的位置和角度保持不变。':joint==='root'?'拖动胸前的十字圆标，整体移动角色并保留姿势。':joint==='body'?'拖衣服移动人物，手杖留在原处。':$('linked').checked?'已开启「带动末端」，可关闭后独立调节点。':'仅移动选中的点，其余关节保持原位。';
+$('guide').textContent=joint[0]==='q'?($('linked').checked?'移动这一节会带动后面的尾巴。':'单独拖动青色圆点，或输入长度调整这一节。'):/^h[12]$/.test(joint)?'拖方块只调整裤腿，腿的位置和角度保持不变。':joint==='root'?'拖动胸前的十字圆标，整体移动角色并保留姿势。':joint==='body'?(kind===0?'拖衣服移动人物，手杖留在原处。':'拖衣服移动整个人物。'):$('linked').checked?'已开启「带动末端」，可关闭后独立调节点。':'仅移动选中的点，其余关节保持原位。';
 for(let [k,b] of Object.entries({grid,ref,clean,pick:mode==='pick',pan:mode==='pan'})){$(k).classList.toggle('on',b);$(k).setAttribute('aria-pressed',b)}
 $('blend').hidden=!ref||clean;rangeVal($('opacity'));view.classList.toggle('pan',space||mode==='pan'||clean);
 }
@@ -60,7 +79,7 @@ let limits=[Math.max(0,(W*scale-sw)/2+sw*.35),Math.max(0,(H*scale-sh)/2+sh*.3)];
 delta=delta.map((n,i)=>clamp(n,-limits[i],limits[i]));origin=add([(sw-W*scale)/2,(sh-H*scale)/2],delta)}
 const screen=p=>add(mul(p,scale),origin),world=p=>mul(sub(p,origin),1/scale);
 function keys(i){
- const list=Object.keys(scene.actors[i].p).filter(k=>k!=='head'&&(k[0]!=='c'||scene.cane));
+ const list=Object.keys(scene.actors[i].p).filter(k=>k!=='head'&&enabledPoint(scene.actors[i],k,scene.cane));
  if(i===active&&list.includes(joint))return list.filter(k=>k!==joint).concat(joint);
  return list
 }
@@ -76,6 +95,11 @@ function rootHandle(i){
 }
 function showHandles(i){const a=scene.actors[i],c=colors[i];let html=rootHandle(i);
 for(let k of keys(i)){let pt=[0,0],chosen=i===active&&k===joint;
+if(k[0]==='q'){
+ const r=(sw<560?4.6:5.6)+(chosen?1.6:0);
+ html+='<g data-actor="'+i+'" data-hit="'+k+'" aria-label="'+labels[k]+'"><title>'+labels[k]+'</title>'+
+ (chosen?circ(pt,r+5,'#06796c44','#06796c',1):'')+circ(pt,r,'#08786b','white',1.6)+circ(pt,2,chosen?'#ffce59':'#adf9df')+'</g>';continue
+}
 if(/^h[12]$/.test(k)){
  const r=(sw<560?4.5:5.6)+(chosen?1.5:0);
  html+='<g data-actor="'+i+'" data-hit="'+k+'" aria-label="'+labels[k]+'"><title>'+labels[k]+'</title>'+
@@ -100,7 +124,7 @@ adam.onload=()=>schedule();adam.src='adam.webp';
 function schedule(){if(!scheduled)scheduled=requestAnimationFrame(()=>{scheduled=0;draw()})}
 function showControls(){
  const visible=!clean&&$('dots').checked;
- const token=visible?[active,joint,scene.cane,sw<560].join('/'):'off';
+ const token=visible?[active,joint,scene.cane,...scene.actors.map(a=>a.kind),sw<560].join('/'):'off';
  if(layoutKey!==token){
   layoutKey=token;
   $('live').innerHTML=visible?showHandles(1-active)+showHandles(active):'';
@@ -141,7 +165,9 @@ function move(b,k,d,linked=false){
  if(k==='root'){for(const u in o)shift(u);return}
  if(k==='body'||k==='staff'){for(let u in o)if((k==='staff')===u.startsWith('c'))shift(u);return}
  shift(k);
+ if(k==='hip'&&o.q1)tailKeys.forEach(shift);
  if(!linked)return;
+ if(k[0]==='q')tailKeys.slice(Number(k[1])).forEach(shift);
  const j=k[1];
  const chain={s:'ewt',e:'wt',w:'t',k:'af',a:'f'}[k[0]];
  if(chain)for(let c of chain)shift(c+j);
@@ -153,6 +179,7 @@ function segment(b=actor(),k=joint,i=active){
  let pos,label;
  if(k==='head'){pos=p.neck;label='头颈间距'}
  else if(k==='hip'||k==='neck'){pos=p[k==='hip'?'neck':'hip'];label='躯干长度'}
+ else if(k[0]==='q'){pos=k==='q1'?p.hip:p['q'+(Number(k[1])-1)];label=k==='q6'?'尾尖长度':'尾节长度'}
  else if(k==='c1'||k==='c2'){pos=p[k==='c1'?'c2':'c1'];label='手杖长度'}
  else {
   const j=k[1],id=k[0],src={s:'neck',e:'s'+j,w:'e'+j,t:'w'+j,a:'k'+j,f:'a'+j}[id];
@@ -264,7 +291,7 @@ for(let k in moves){let id,delay,held=false,b=$(k),stop=()=>{clearTimeout(delay)
 $('char0').onclick=()=>select(0);$('char1').onclick=()=>select(1);
 $('undo').onclick=()=>step(true);$('redo').onclick=()=>step(false);
 $('mirror').onclick=()=>change(()=>transform(copy(actor()),1,0,true));$('front').onclick=()=>{change(()=>scene.top=active);say('已将选中角色置于前面')};
-$('resetOne').onclick=()=>{change(()=>{scene.actors[active]=start().actors[active];joint='root'});say('已重置当前角色，可撤销')};
+$('resetOne').onclick=()=>{change(()=>{const kind=actor().kind;scene.actors[active]=start().actors[active];setKind(actor(),active,kind);joint='root'});say('已重置当前角色，可撤销')};
 $('reset').onclick=()=>{change(()=>{scene=start();joint='root'});fit();say('已还原双人姿势，可撤销')};
 $('cane').onchange=e=>change(()=>{scene.cane=e.target.checked;if(!scene.cane&&joint[0]==='c')joint='root'});
 $('dots').onchange=draw;$('linked').onchange=e=>{sync();say(e.target.checked?'移动关节时会带动末端，长度仍可调':'自由伸缩，仅移动选中的点')};
@@ -359,7 +386,7 @@ function readBytes(f){
 }
 function encodeCanvas(c){
  return new Promise((resolve,reject)=>{
-  const timer=setTimeout(()=>reject(Error('timeout')),6500);
+  const timer=setTimeout(()=>reject(Error('timeout')),14000);
   c.toBlob(b=>{clearTimeout(timer);if(b)resolve(b);else reject(Error('encode'))},'image/png')
  })
 }
@@ -379,6 +406,7 @@ async function buildPNG(state,alpha,factor){
 }
 async function renderPNG(){
  const seq=++counter,alpha=$('alpha').checked,state=exportState,name=stamp();
+ $('png').setAttribute('aria-disabled','true');
  $('share').hidden=true;clearDownload('png');$('sample').hidden=true;
  $('info').textContent='正在绘制…';$('fileNote').hidden=true;
  for(const factor of [2,1]){
@@ -387,7 +415,7 @@ async function renderPNG(){
    if(seq!==counter)return;
    const src=await dataURL(image);if(seq!==counter)return;
    $('sample').src=src;$('sample').hidden=false;
-   setDownload('png',image,name+'.png');
+   setDownload('png',image,name+'.png');$('png').removeAttribute('aria-disabled');
    $('info').textContent=(clipped?'角色碰到边缘，可能被裁切。':'')+(factor===1?'已降低分辨率。':'')+W*factor+' × '+H*factor+' 像素 · '+(alpha?'透明背景':'白色背景')+' · 含关节数据';
    try{pngFile=new File([image],name+'.png',{type:'image/png'});$('share').hidden=!(navigator.share&&navigator.canShare?.({files:[pngFile]}))}catch{}
    return
@@ -426,9 +454,17 @@ for(let n=0;n<3;n++)$('pose'+n).onclick=()=>change(()=>{actor().view=n});
 $('look').onclick=()=>change(()=>actor().look*=-1);
 $('leg').onclick=()=>change(()=>{actor().near=3-actor().near;joint='k'+actor().near});
 $('export').disabled=true;
-buildSprites().then(()=>{
+$('tailReset').onclick=()=>change(()=>{initTail(actor(),active);joint='q3'});
+buildSprites().then(buildCast).then(()=>{
   view.innerHTML='<g id="live"></g>';
   for(let n=0;n<3;n++)$('pose'+n).insertAdjacentHTML('afterbegin','<img alt="" draggable="false">');
   for(let i=0;i<2;i++)$('char'+i).insertAdjacentHTML('afterbegin','<img alt="" draggable="false" style="transform:scaleX('+(i?1:-1)+')" src="'+sprites['head'+(3*i)].url+'">');
+  cast.forEach((name,i)=>{
+    const btn=document.createElement('button');
+    btn.dataset.kind=i;btn.title=name;btn.setAttribute('aria-label','角色'+'一二三四'[i]+' · '+name);
+    btn.innerHTML='<img alt="" draggable="false" src="'+sprites['head'+i*3].url+'"><span>角色'+'一二三四'[i]+'</span>';
+    btn.onclick=()=>change(()=>{setKind(actor(),active,i);joint='root';clean=false;mode='pick'});
+    $('cast').append(btn)
+  });
   ready=true;$('export').disabled=false;refresh()
 }).catch(e=>{console.error(e);say('角色素材加载失败，请刷新页面再试。')});

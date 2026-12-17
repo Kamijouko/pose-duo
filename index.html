@@ -41,6 +41,18 @@ dialog textarea{font:14px monospace;display:block;margin-top:8px;word-break:brea
 #slots{max-height:27dvh;overflow:auto}details{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}summary{cursor:pointer;font-weight:550;font-size:14px}
 #fileNote{background:#fff3ec;border-radius:8px;padding:10px;margin-bottom:0;color:#75361b}#info{margin:5px 0}#download .pair{margin-top:10px}
 @media(max-height:510px){dialog{padding:14px}#sample{max-height:29dvh}}
+</style><style>
+#png[aria-disabled]{opacity:.5;pointer-events:none}
+#cast{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:7px}
+#cast button{border:1px solid #e4e5e2;min-width:0;border-radius:10px;padding:6px 0 5px;display:flex;flex-direction:column;gap:4px;color:#565855;font-size:12px}
+#cast button:hover,#cast button.active{color:var(--theme);border-color:var(--theme);background:var(--pale)}
+#cast img{width:45px;height:39px;object-fit:contain}
+.keep{font-size:12px;color:var(--muted)}
+#tailPanel{display:flex;align-items:center;justify-content:space-between;padding:5px 7px;margin-top:8px;background:#eaf7f2;border-radius:9px;color:#086d62;font-size:12px}
+#tailPanel button{font-size:12px;color:inherit;gap:3px}
+#tailPanel svg{width:14px}
+[hidden]{display:none!important}
+@media(max-height:820px),(max-width:760px){#cast img{width:34px;height:30px}#cast button{padding:4px 0;gap:2px}}
 </style></head>
 <body><div id="app">
 <header><div class="brand"><svg viewBox="0 0 40 40" fill="none" stroke="#ed5c2b" stroke-width="4.7"><path d="M8 29 19 10 32 21"/><g fill="white"><circle cx="8" cy="29" r="4.8"/><circle cx="19" cy="10" r="4.8"/><circle cx="32" cy="21" r="4.8"/></g></svg>Pose Duo<span>双人摆姿室</span></div>
@@ -54,7 +66,9 @@ dialog textarea{font:14px monospace;display:block;margin-top:8px;word-break:brea
 <output hidden id="measure"></output><div id="tip"><i data-i="move"></i>拖十字圆标移动角色，拖圆点调关节</div>
 <div id="compact" class="float"><button id="expand" class="ico" data-i="expand" title="展开画布"></button></div>
 <div class="float lower"><button class="ico" id="out" data-i="minus" title="缩小"></button><span id="zoom">100%</span><button class="ico" id="in" data-i="plus" title="放大"></button><div class="sep"></div><button class="ico" id="fit" data-i="fit" title="适应画布"></button></div></div>
-<aside><section><div class="row"><h2>角色</h2><button id="resetOne" class="small" data-i="reset">重置角色</button></div><div class="pair"><button class="choice active" id="char0">白发双角</button><button class="choice" id="char1">黑发黄领</button></div>
+<aside><section><div class="row"><h2>角色</h2><button id="resetOne" class="small" data-i="reset">重置角色</button></div><div class="pair"><button class="choice active" id="char0"><span>白发双角</span></button><button class="choice" id="char1"><span>黑发黄领</span></button></div>
+<div class="headbox"><div class="row"><h3>替换当前角色</h3><span class="keep">保留姿势</span></div><div id="cast" aria-label="可选角色"></div>
+<div id="tailPanel" hidden><span>拖青色点弯曲、拉伸尾巴</span><button class="small" id="tailReset" data-i="reset">重置尾巴</button></div></div>
 <div class="headbox"><div class="row"><h3>头部朝向</h3><button id="look" class="small" data-i="mirror">仅翻转头部</button></div><div class="views"><button id="pose0">正面</button><button id="pose1">侧面</button><button id="pose2">背面</button></div></div><div id="fields"></div>
 <div class="pair"><button class="secondary" id="mirror" data-i="mirror">水平翻转</button><button class="secondary" id="front" data-i="layers">移到前面</button></div>
 </section>
@@ -68,7 +82,7 @@ dialog textarea{font:14px monospace;display:block;margin-top:8px;word-break:brea
 </aside></main></div>
 <div id="notice" hidden role="status"></div>
 <dialog id="modal"><div class="row"><h2 id="title"></h2><button class="ico" data-i="close" id="close" title="关闭"></button></div>
-<div id="instructions"><p><b>原图头部</b>　选择角色后可切换正面、侧面或背面，也能单独翻转头部。点「前侧腿」旁的按钮切换遮挡顺序。</p><p><b>独立裤脚</b>　拖黑发角色的蓝色方块只调整裤腿的长度和方向。腿从髋部连到膝盖，裤脚移开后可以看到被遮住的部分。拖动膝盖时，裤脚保持原位。</p><p><b>移动和摆姿</b>　拖动胸前的十字圆标（Root）可平移整个角色，手杖跟随移动。直接拖衣服可以让手杖留在原处。拖头部调整前倾。彩色圆点可以单独拖动，左右肩分别带动衣服的肩线，颈部到腰部决定躯干方向。</p><p><b>自由伸缩</b>　默认只移动选中的关节。拖圆点调肩、肘、腕、膝或踝，拖菱形调指尖和脚尖。选中后可在「关节微调」中拖长度条或输入像素值。拖肘调上臂，拖腕调前臂，拖膝调大腿，拖踝调小腿。</p><p><b>带动末端</b>　打开后，拖肘会带动腕和指尖，拖膝会带动踝和脚尖。所选段仍可自由伸缩。</p><p><b>点位重叠</b>　双指放大画布，或直接从「关节微调」右侧列表选中目标，再用方向按钮分开。</p><p><b>对照原画</b>　点「原画」调底图浓度。点「预览」隐藏辅助线，导出始终只包含角色和可见的手杖。</p><p><b>继续修改</b>　下载的 PNG 原文件和 JSON 都可以重新导入。聊天软件压缩图片后可能丢失关节数据。</p></div>
+<div id="instructions"><p><b>换角色</b>　先点上方两个位置之一，再点下面四个头像中的一个。两人可以使用同一角色，换人会保留现有姿势。</p><p><b>角色三的尾巴</b>　青色圆点从腰部一路排到尾尖。前四点控制弯曲，第五点移动绿环，第六点控制尖刺。开启「带动末端」可以一起挪动后面的尾节。「重置尾巴」只恢复当前角色的尾巴。</p><p><b>原图头部</b>　选择角色后可切换正面、侧面或背面，也能单独翻转头部。点「前侧腿」旁的按钮切换遮挡顺序。</p><p><b>独立裤脚</b>　拖角色二的方块只调整裤腿的长度和方向。腿从髋部连到膝盖，裤脚移开后可以看到被遮住的部分。拖动膝盖时，裤脚保持原位。</p><p><b>移动和摆姿</b>　拖动胸前的十字圆标（Root）可平移整个角色，手杖跟随移动。直接拖衣服可以让手杖留在原处。拖头部调整前倾。彩色圆点可以单独拖动，左右肩分别带动衣服的肩线，颈部到腰部决定躯干方向。</p><p><b>自由伸缩</b>　默认只移动选中的关节。拖圆点调肩、肘、腕、膝或踝，拖菱形调指尖和脚尖。选中后可在「关节微调」中拖长度条或输入像素值。拖肘调上臂，拖腕调前臂，拖膝调大腿，拖踝调小腿。</p><p><b>带动末端</b>　打开后，拖肘会带动腕和指尖，拖膝会带动踝和脚尖。所选段仍可自由伸缩。</p><p><b>点位重叠</b>　双指放大画布，或直接从「关节微调」右侧列表选中目标，再用方向按钮分开。</p><p><b>对照原画</b>　点「原画」调底图浓度。点「预览」隐藏辅助线，导出始终只包含角色和可见的手杖。</p><p><b>继续修改</b>　下载的 PNG 原文件和 JSON 都可以重新导入。聊天软件压缩图片后可能丢失关节数据。</p></div>
 <div id="download" hidden>
 <img id="sample" alt="当前姿势的导出预览">
 <label class="option"><span>透明背景</span><input type="checkbox" id="alpha"></label>
@@ -87,4 +101,4 @@ dialog textarea{font:14px monospace;display:block;margin-top:8px;word-break:brea
 <p class="caption">存档保存在当前浏览器。换设备或清理浏览器数据前，请下载 JSON 或复制姿势码。</p></div>
 <p id="fileNote" role="status" hidden></p>
 </dialog>
-<script src="sprites.js?v=5"></script><script src="rig.js?v=8"></script><script src="app.js?v=8"></script></body></html>
+<script src="sprites.js?v=9"></script><script src="rig.js?v=9"></script><script src="cast.js?v=9"></script><script src="app.js?v=9"></script></body></html>
