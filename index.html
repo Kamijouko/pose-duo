@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-CN"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Pose Duo · 双人摆姿室</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Pose Duo · 多人摆姿室</title>
 <style>
 *{box-sizing:border-box} :root{--ink:#222426;--muted:#686b70;--line:#e5e5e4;--orange:#ec592c;--theme:#ec592c;--pale:#fff3ec;--elev:0 2px 5px #29251509,0 5px 16px #29251506}
 body{margin:0;color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:#fff;overscroll-behavior:none}button,input,select{font:inherit;color:inherit}button,label,select{cursor:pointer}button{border:0;background:none;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;min-width:36px;padding:0 10px;font-size:14px;font-weight:550;white-space:nowrap;transition:background .12s}svg{display:block}button svg{width:19px;height:19px;flex:none}button:disabled{opacity:.32;cursor:default}button:focus-visible,select:focus-visible{outline:2px solid #2583da}button:active:not(:disabled){transform:translateY(1px)}
@@ -56,20 +56,36 @@ dialog textarea{font:14px monospace;display:block;margin-top:8px;word-break:brea
 #tailPanel svg{width:14px}
 [hidden]{display:none!important}
 @media(max-height:820px),(max-width:760px){#cast img{width:34px;height:30px}#cast button{padding:4px 0;gap:2px}}
+#count{font-size:13px;color:var(--muted);font-weight:500;letter-spacing:0}
+.rosterHead{gap:4px}.rosterHead .cluster{gap:5px}
+#removeActor{color:#a83e24}#removeActor:hover{background:#fff1eb}
+#roster{display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:7px;margin-top:10px}
+#roster button{height:68px;min-width:0;flex-direction:column;gap:2px;padding:5px 1px;font-size:13px;line-height:18px;border-radius:10px}
+#roster img{width:38px;height:36px}
+#roster .choice:after{display:none}
+#roster .choice:hover{border-color:var(--actor)}
+#roster .choice b{position:absolute;top:3px;left:4px;font:bold 11px/16px system-ui;min-width:16px;padding:0 2px;border-radius:5px;color:var(--actor);background:color-mix(in srgb,var(--actor) 10%,white)}
+#roster .active b{color:white;background:var(--actor)}
+#addActor{border:1.5px dashed #bfc1bd;color:#585b60;background:#fafaf9}
+#addActor svg{width:26px;height:36px;stroke-width:2}
+#addActor:hover,#addActor:focus-visible{color:var(--orange);background:#fff6ef;border-color:var(--orange)}
+@media(max-height:820px),(max-width:760px){#roster{margin-top:6px;gap:5px}#roster button{height:60px}#roster img,#addActor svg{height:31px}}
 </style></head>
 <body><div id="app">
-<header><div class="brand"><svg viewBox="0 0 40 40" fill="none" stroke="#ed5c2b" stroke-width="4.7"><path d="M8 29 19 10 32 21"/><g fill="white"><circle cx="8" cy="29" r="4.8"/><circle cx="19" cy="10" r="4.8"/><circle cx="32" cy="21" r="4.8"/></g></svg>Pose Duo<span>双人摆姿室</span></div>
+<header><div class="brand"><svg viewBox="0 0 40 40" fill="none" stroke="#ed5c2b" stroke-width="4.7"><path d="M8 29 19 10 32 21"/><g fill="white"><circle cx="8" cy="29" r="4.8"/><circle cx="19" cy="10" r="4.8"/><circle cx="32" cy="21" r="4.8"/></g></svg>Pose Duo<span>多人摆姿室</span></div>
 <div class="cluster"><button id="undo" class="ico" title="撤销" data-i="undo"></button><button id="redo" class="ico" title="重做" data-i="redo"></button><div class="sep"></div>
 <button id="load" title="打开姿势" data-i="folder"><span class="gone">打开</span></button><button id="export" class="primary" data-i="download">导出<span class="gone">姿势</span></button></div></header>
 <main><div id="stage">
-<canvas id="paint" aria-hidden="true"></canvas><svg id="view" xmlns="http://www.w3.org/2000/svg" tabindex="0" aria-label="双人姿势画布，可拖动关节，方向键微调"></svg>
+<canvas id="paint" aria-hidden="true"></canvas><svg id="view" xmlns="http://www.w3.org/2000/svg" tabindex="0" aria-label="多人姿势画布，可拖动关节，方向键微调"></svg>
 <div class="float upper"><button class="ico on" id="pick" data-i="pointer" title="选择与拖动"></button><button class="ico" id="pan" title="平移画布" data-i="hand"></button><div class="sep"></div><button id="grid" title="显示或隐藏网格" class="ico" data-i="grid"></button><button class="ico" id="help" title="摆姿帮助" data-i="help"></button></div>
 <div class="upperRight"><button id="ref" data-i="image">原画</button><button id="clean" data-i="eye">预览</button></div>
 <div class="float fade" hidden id="blend"><label for="opacity">原画</label><input type="range" min="5" max="100" value="32" id="opacity"><span id="opText">32%</span></div>
 <output hidden id="measure"></output><div id="tip"><i data-i="move"></i>拖十字圆标移动角色，拖圆点调关节</div>
 <div id="compact" class="float"><button id="expand" class="ico" data-i="expand" title="展开画布"></button></div>
 <div class="float lower"><button class="ico" id="out" data-i="minus" title="缩小"></button><span id="zoom">100%</span><button class="ico" id="in" data-i="plus" title="放大"></button><div class="sep"></div><button class="ico" id="fit" data-i="fit" title="适应画布"></button></div></div>
-<aside><section><div class="row"><h2>角色</h2><button id="resetOne" class="small" data-i="reset">重置角色</button></div><div class="pair"><button class="choice active" id="char0"><span>白发双角</span></button><button class="choice" id="char1"><span>黑发黄领</span></button></div>
+<aside><section>
+<div class="row rosterHead"><h2>角色 <span id="count"></span></h2><div class="cluster"><button id="removeActor" class="small" title="移除选中角色" data-i="minus" hidden>移除</button><button id="resetOne" class="small" data-i="reset">重置角色</button></div></div>
+<div id="roster" role="group" aria-label="同框角色"><button id="addActor" title="添加同框角色" data-i="plus" disabled>添加</button></div>
 <div class="headbox"><div class="row"><h3>替换当前角色</h3><span class="keep">保留姿势</span></div><div id="cast" aria-label="可选角色"></div>
 <div id="extras" hidden><button data-part="j1">左耳环</button><button data-part="j2">右耳环</button><button data-part="mantle">左披肩</button><button data-part="pony">马尾</button></div>
 <div id="tailPanel" hidden><span>拖青色点弯曲、拉伸尾巴</span><button class="small" id="tailReset" data-i="reset">重置尾巴</button></div></div>
@@ -86,7 +102,7 @@ dialog textarea{font:14px monospace;display:block;margin-top:8px;word-break:brea
 </aside></main></div>
 <div id="notice" hidden role="status"></div>
 <dialog id="modal"><div class="row"><h2 id="title"></h2><button class="ico" data-i="close" id="close" title="关闭"></button></div>
-<div id="instructions"><p><b>换角色</b>　先点上方两个位置之一，再点下面五个头像中的一个。两人可以使用同一角色，换人会保留现有姿势。</p><p><b>角色五的配饰</b>　拖蓝色耳环末端的圆点，分别调整左右耳环。侧面时远侧耳环会被头遮住，可点「右耳环」选中。披肩方块只改披肩长度和方向，不动手臂。马尾和飘带共用一个点。青色圆点可调尾巴弧度和尾尖。</p><p><b>角色三的尾巴</b>　青色圆点从腰部一路排到尾尖。前四点控制弯曲，第五点移动绿环，第六点控制尖刺。开启「带动末端」可以一起挪动后面的尾节。「重置尾巴」只恢复当前角色的尾巴。</p><p><b>原图头部</b>　选择角色后可切换正面、侧面或背面，也能单独翻转头部。点「前侧腿」旁的按钮切换遮挡顺序。</p><p><b>独立裤脚</b>　拖角色二的方块只调整裤腿的长度和方向。腿从髋部连到膝盖，裤脚移开后可以看到被遮住的部分。拖动膝盖时，裤脚保持原位。</p><p><b>移动和摆姿</b>　拖动胸前的十字圆标（Root）可平移整个角色，手杖跟随移动。直接拖衣服可以让手杖留在原处。拖头部调整前倾。彩色圆点可以单独拖动，左右肩分别带动衣服的肩线，颈部到腰部决定躯干方向。</p><p><b>自由伸缩</b>　默认只移动选中的关节。拖圆点调肩、肘、腕、膝或踝，拖菱形调指尖和脚尖。选中后可在「关节微调」中拖长度条或输入像素值。拖肘调上臂，拖腕调前臂，拖膝调大腿，拖踝调小腿。</p><p><b>带动末端</b>　打开后，拖肘会带动腕和指尖，拖膝会带动踝和脚尖。所选段仍可自由伸缩。</p><p><b>点位重叠</b>　双指放大画布，或直接从「关节微调」右侧列表选中目标，再用方向按钮分开。</p><p><b>对照原画</b>　点「原画」调底图浓度。点「预览」隐藏辅助线，导出始终只包含角色和可见的手杖。</p><p><b>继续修改</b>　下载的 PNG 原文件和 JSON 都可以重新导入。聊天软件压缩图片后可能丢失关节数据。</p></div>
+<div id="instructions"><p><b>添加同框角色</b>　点角色列表末尾的「＋」添加并选中新角色。「移除」只移走当前角色，可以撤销。至少保留一人。「重置全部」恢复最初的双人姿势。</p><p><b>选人与换人</b>　点上方带编号的头像或画布上的十字圆标来选人。三人及以上时仅展开选中角色的关节。点「替换当前角色」下的头像换装，保留姿势。可以重复使用同一角色。</p><p><b>角色五的配饰</b>　拖蓝色耳环末端的圆点，分别调整左右耳环。侧面时远侧耳环会被头遮住，可点「右耳环」选中。披肩方块只改披肩长度和方向，不动手臂。马尾和飘带共用一个点。青色圆点可调尾巴弧度和尾尖。</p><p><b>角色三的尾巴</b>　青色圆点从腰部一路排到尾尖。前四点控制弯曲，第五点移动绿环，第六点控制尖刺。开启「带动末端」可以一起挪动后面的尾节。「重置尾巴」只恢复当前角色的尾巴。</p><p><b>原图头部</b>　选择角色后可切换正面、侧面或背面，也能单独翻转头部。点「前侧腿」旁的按钮切换遮挡顺序。</p><p><b>独立裤脚</b>　拖角色二的方块只调整裤腿的长度和方向。腿从髋部连到膝盖，裤脚移开后可以看到被遮住的部分。拖动膝盖时，裤脚保持原位。</p><p><b>移动和摆姿</b>　拖动胸前的十字圆标（Root）可平移整个角色，手杖跟随移动。直接拖衣服可以让手杖留在原处。拖头部调整前倾。彩色圆点可以单独拖动，左右肩分别带动衣服的肩线，颈部到腰部决定躯干方向。</p><p><b>自由伸缩</b>　默认只移动选中的关节。拖圆点调肩、肘、腕、膝或踝，拖菱形调指尖和脚尖。选中后可在「关节微调」中拖长度条或输入像素值。拖肘调上臂，拖腕调前臂，拖膝调大腿，拖踝调小腿。</p><p><b>带动末端</b>　打开后，拖肘会带动腕和指尖，拖膝会带动踝和脚尖。所选段仍可自由伸缩。</p><p><b>点位重叠</b>　双指放大画布，或直接从「关节微调」右侧列表选中目标，再用方向按钮分开。</p><p><b>对照原画</b>　点「原画」调底图浓度。点「预览」隐藏辅助线，导出始终只包含角色和可见的手杖。</p><p><b>继续修改</b>　下载的 PNG 原文件和 JSON 都可以重新导入。聊天软件压缩图片后可能丢失关节数据。</p></div>
 <div id="download" hidden>
 <img id="sample" alt="当前姿势的导出预览">
 <label class="option"><span>透明背景</span><input type="checkbox" id="alpha"></label>
@@ -105,4 +121,4 @@ dialog textarea{font:14px monospace;display:block;margin-top:8px;word-break:brea
 <p class="caption">存档保存在当前浏览器。换设备或清理浏览器数据前，请下载 JSON 或复制姿势码。</p></div>
 <p id="fileNote" role="status" hidden></p>
 </dialog>
-<script src="sprites.js?v=13"></script><script src="rig.js?v=13"></script><script src="cast.js?v=13"></script><script src="five.js?v=13"></script><script src="app.js?v=13"></script></body></html>
+<script src="sprites.js?v=14"></script><script src="rig.js?v=14"></script><script src="cast.js?v=14"></script><script src="five.js?v=14"></script><script src="app.js?v=14"></script></body></html>

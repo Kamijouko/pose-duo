@@ -60,15 +60,15 @@ async function buildCast(){
 const tailKeys=['q1','q2','q3','q4','q5','q6'];
 tailKeys.forEach((k,i)=>labels[k]=['尾巴 · 第一节','尾巴 · 第二节','尾巴 · 第三节','尾巴 · 第四节','尾巴 · 绿环','尾巴 · 尾尖'][i]);
 function initTail(a,i){
- const nodes=i?[[10,83],[62,150],[143,177],[227,161],[277,94],[291,38]]:[[-43,61],[-112,89],[-184,66],[-222,14],[-233,-52],[-219,-105]];
+ const nodes=sideOf(a,i)?[[10,83],[62,150],[143,177],[227,161],[277,94],[291,38]]:[[-43,61],[-112,89],[-184,66],[-222,14],[-233,-52],[-219,-105]];
  nodes.forEach(([x,y],j)=>a.p[tailKeys[j]]=add(a.p.hip,rot(mul([x*a.flip,y],a.size/100),a.turn*rad)))
 }
 function setKind(a,i,kind){
  a.kind=kind;
  if(kind===4)initFive(a,i);
  if(kind===0&&!a.p.c1){
-  a.p.c1=add(a.p.hip,rot(mul([i?155:-186, -30],a.size/100),a.turn*rad));
-  a.p.c2=add(a.p.c1,rot(mul([i?-105:106,157],a.size/100),a.turn*rad))
+  a.p.c1=add(a.p.hip,rot(mul([sideOf(a,i)?155:-186, -30],a.size/100),a.turn*rad));
+  a.p.c2=add(a.p.c1,rot(mul([sideOf(a,i)?-105:106,157],a.size/100),a.turn*rad))
  }
  if(kind===1)initHems(a);
  if(kind===2&&!a.p.q1)initTail(a,i)

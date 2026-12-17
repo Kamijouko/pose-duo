@@ -9,7 +9,7 @@ const fifthKeys=[...ornaments,'mantle',...blueTail];
 Object.assign(labels,{j1:'左耳环',j2:'右耳环',mantle:'左肩披肩',pony:'马尾与飘带',
  b1:'尾根 · 金纹',b2:'尾巴 · 第二节',b3:'尾巴 · 第三节',b4:'尾巴 · 第四节',b5:'尾巴 · 蓝尾根',b6:'尾巴 · 蓝色尾尖'});
 const fifthScale=.665;
-function headSign(a,i){return a.flip*a.look*(i?1:-1)}
+function headSign(a,i){return a.flip*a.look*(sideOf(a,i)?1:-1)}
 // Left/right refer to the wearer. The far earring sits behind the side profile.
 function accessoryBase(a,i,k){
  if(k==='mantle')return a.p.s2;
@@ -35,14 +35,14 @@ function changeHead(a,i,key,val){
  }
 }
 function initBlueTail(a,i){
- const dir=a.flip*(i?1:-1),s=a.size/100;
+ const dir=a.flip*(sideOf(a,i)?1:-1),s=a.size/100;
  const pts=[[72,7],[119,16],[155,-9],[166,-69],[166,-132],[223,-110]];
  pts.forEach(([x,y],j)=>a.p[blueTail[j]]=add(a.p.hip,mul([x*dir,y],s)))
 }
 function initFive(a,i){
  const scale=a.size/100;
  if(!a.p.b1)initBlueTail(a,i);
- const dir=(i?1:-1)*a.flip;
+ const dir=(sideOf(a,i)?1:-1)*a.flip;
  for(const k of ornaments){
   const pony=k==='pony',x=pony?[-42,14,20][a.view]*headSign(a,i):0;
   const v=rot(mul([x,pony?209:45],scale),a.tilt*rad);
@@ -77,7 +77,7 @@ async function buildFive(){
 function paintAccessory(a,i,k,piece){
  const origin=accessoryBase(a,i,k),v=sub(a.p[k],origin);
  // The artwork is slightly slanted. Align its actual painted tip with the handle.
- const [id,dx,dy,w]=k==='mantle'?['shawl',28,111,(i?1:-1)*a.flip*.73]:
+ const [id,dx,dy,w]=k==='mantle'?['shawl',28,111,(sideOf(a,i)?1:-1)*a.flip*.73]:
    k==='pony'?['mane',39,292,headSign(a,i)*.71]:['gem'+k[1],k==='j1'?0:-2,68,headSign(a,i)*fifthScale];
  piece(id,origin,angle(v)-Math.PI/2,w*a.size/100,len(v)/Math.hypot(dx,dy),k,Math.atan2(dx,dy))
 }

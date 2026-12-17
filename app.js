@@ -10,9 +10,21 @@ for(const [id,name,l,h,unit] of fields)$('fields').innerHTML+='<div class="field
 let scene=start(),active=0,joint='root',undo=[],redo=[],mode='pick',grid=true,ref=false,clean=false,z=1,delta=[0,0],sw=0,sh=0,scale=1,origin=[0,0],drag=null,pinch=null,pointers=new Map(),timer,space=false;
 const keyName='pose.duo.v1',copy=o=>JSON.parse(JSON.stringify(o)),clamp=(a,b,c)=>Math.min(c,Math.max(a,b)),actor=()=>scene.actors[active];
 function checked(obj){
-const init=basePose();if(obj?.version!==1||![0,1].includes(obj.top)||typeof obj.cane!=='boolean'||obj.actors?.length!==2)throw Error();
+const init=basePose(),templates=init.actors,n=obj?.actors?.length;
+if(obj?.version!==1||!Array.isArray(obj.actors)||!n||!Number.isInteger(obj.top)||obj.top<0||obj.top>=n||typeof obj.cane!=='boolean')throw Error();
 init.cane=obj.cane;init.top=obj.top;
-init.actors.forEach((a,i)=>{let b=obj.actors[i];if(![-1,1].includes(b.flip))throw Error();a.flip=b.flip; for(let [k,valid] of Object.entries({view:[0,1,2],look:[1,-1],near:[1,2]})){if(b[k]!==undefined){if(!valid.includes(b[k]))throw Error();a[k]=b[k]}}
+if(obj.layers!==undefined){
+ const order=obj.layers;
+ if(!Array.isArray(order)||order.length!==n||new Set(order).size!==n||order.some(i=>!Number.isInteger(i)||i<0||i>=n)||order[n-1]!==obj.top)throw Error();
+ stack(init,order.slice())
+}
+init.actors=obj.actors.map((b,i)=>{
+ const a=copy(templates[i?1:0]);
+ if(![-1,1].includes(b.flip))throw Error();
+ a.flip=b.flip;
+ for(const [k,valid] of Object.entries({view:[0,1,2],look:[1,-1],near:[1,2],side:[0,1],standing:[true,false],cane:[true,false]})){
+  if(b[k]!==undefined){if(!valid.includes(b[k]))throw Error();a[k]=b[k]}
+ }
 for(let [k,,min,max] of fields){if(!Number.isFinite(b[k])||b[k]<min||b[k]>max)throw Error();a[k]=b[k]}
 const kind=b.kind===undefined?i:b.kind;
 if(!Number.isInteger(kind)||!cast[kind])throw Error();
@@ -21,7 +33,7 @@ for(const group of [['c1','c2'],['h1','h2'],tailKeys,blueTail,ornaments,['mantle
  if(group.some(k=>b.p[k]!==undefined))for(const k of group)a.p[k]=null;
 }
 for(let k in a.p){let p=b.p[k];if(!Array.isArray(p)||p.length!==2||!p.every(n=>Number.isFinite(n)&&Math.abs(n)<1e5))throw Error();a.p[k]=p.slice()}
-setKind(a,i,kind)
+setKind(a,i,kind);return a
 });return init}
 // Preserve user edits, but replace untouched copies of the previous default.
 try{
@@ -30,23 +42,23 @@ try{
 }catch{}
 function say(message){clearTimeout(timer);$('notice').textContent=message;$('notice').hidden=false;timer=setTimeout(()=>$('notice').hidden=true,2600)}
 function save(){try{localStorage.setItem(keyName,JSON.stringify(scene));$('saved').textContent='已保存到本机'}catch{$('saved').textContent='请导出保存'}}
-function push(prev){if(!prev||JSON.stringify(prev)===JSON.stringify(scene))return;undo.push(prev);if(undo.length>90)undo.shift();redo=[];save();sync()}
-function change(fn){let prev=copy(scene);fn();push(prev);sync();draw()}
-function step(back){let a=back?undo:redo,b=back?redo:undo;if(a.length){b.push(scene);scene=a.pop();if(!scene.cane&&joint.startsWith('c'))joint='root';save();sync();draw()}}
+function snapshot(state=scene){return {state,active,joint}}
+function push(prev,entry=snapshot(prev)){
+ if(!prev||JSON.stringify(prev)===JSON.stringify(scene))return;
+ undo.push(entry);if(undo.length>90)undo.shift();redo=[];save()
+}
+function change(fn){const entry=snapshot(copy(scene));fn();push(entry.state,entry);sync();draw()}
+function step(back){
+ const from=back?undo:redo,to=back?redo:undo;if(!from.length)return;
+ to.push(snapshot());({state:scene,active,joint}=from.pop());save();sync();draw()
+}
 function select(i,k='root'){active=i;joint=k;sync();draw()}
 function rangeVal(el){el.style.setProperty('--val',((+el.value-el.min)/(el.max-el.min)*100)+'%')}
 function sync(){
 if(!ready)return;
-if(!enabledPoint(actor(),joint,scene.cane))joint='root';
+if(!enabledPoint(actor(),joint,hasCane(scene,actor())))joint='root';
 const kind=actor().kind;
-for(let i=0;i<2;i++){
- const el=$('char'+i),id=scene.actors[i].kind;
- el.setAttribute('aria-pressed',active===i);
- if(el.dataset.kind!==String(id)){
-  el.querySelector('img').src=sprites['head'+id*3].url;
-  el.querySelector('span').textContent=cast[id];el.dataset.kind=id;
- }
-}
+syncRoster();
 for(const el of $('cast').children){
  const picked=Number(el.dataset.kind)===kind;
  el.classList.toggle('active',picked);el.setAttribute('aria-pressed',picked)
@@ -60,16 +72,16 @@ for(let n=0;n<3;n++){
  el.classList.toggle('active',cur);el.setAttribute('aria-pressed',cur);
  let img=el.querySelector('img'),idx=3*kind+n;
  if(img.dataset.frame!==String(idx)){img.src=sprites['head'+idx].url;img.dataset.frame=idx+''}
- img.style.transform='scaleX('+(actor().flip*actor().look*(active?1:-1))+')'
+ img.style.transform='scaleX('+(headSign(actor(),active))+')'
 }
 $('leg').textContent=actor().near===1?'腿一在前':'腿二在前';
 
 $('clean').innerHTML=icon('eye')+(clean?'编辑':'预览');
-document.documentElement.style.setProperty('--theme',colors[active]);document.documentElement.style.setProperty('--pale',active?'#edf6ff':'#fff4ed');
-for(let i=0;i<2;i++)$('char'+i).classList.toggle('active',active===i);
+document.documentElement.style.setProperty('--theme',actorColor(active));
+document.documentElement.style.setProperty('--pale',actorColor(active)+'10');
 for(let [k] of fields){$(k).value=Math.round(actor()[k]);$(k+'N').value=$(k).value;rangeVal($(k))}
-$('undo').disabled=!undo.length;$('redo').disabled=!redo.length;$('cane').checked=scene.cane;
-$('joint').innerHTML=Object.entries(labels).filter(([k])=>(k in actor().p||k==='root'||k==='body')&&enabledPoint(actor(),k,scene.cane)).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('');$('joint').value=joint;
+$('undo').disabled=!undo.length;$('redo').disabled=!redo.length;$('cane').checked=hasCane(scene,actor());
+$('joint').innerHTML=Object.entries(labels).filter(([k])=>(k in actor().p||k==='root'||k==='body')&&enabledPoint(actor(),k,hasCane(scene,actor()))).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('');$('joint').value=joint;
 lengthSync();
 $('guide').textContent=joint==='mantle'?'拖方块调整左肩披肩，手臂和身体保持不动。':joint==='pony'?'拖动发尾调整马尾和飘带的长度与方向。':/^j[12]$/.test(joint)?'拖动耳环末端，左右耳环互不影响。':/^[qb][1-6]$/.test(joint)?($('linked').checked?'移动这一节会带动后面的尾巴。':'单独拖动青色圆点，或输入长度调整这一节。'):/^h[12]$/.test(joint)?'拖方块只调整裤腿，腿的位置和角度保持不变。':joint==='root'?'拖动胸前的十字圆标，整体移动角色并保留姿势。':joint==='body'?(kind===0?'拖衣服移动人物，手杖留在原处。':'拖衣服移动整个人物。'):$('linked').checked?'已开启「带动末端」，可关闭后独立调节点。':'仅移动选中的点，其余关节保持原位。';
 for(let [k,b] of Object.entries({grid,ref,clean,pick:mode==='pick',pan:mode==='pan'})){$(k).classList.toggle('on',b);$(k).setAttribute('aria-pressed',b)}
@@ -81,21 +93,22 @@ let limits=[Math.max(0,(W*scale-sw)/2+sw*.35),Math.max(0,(H*scale-sh)/2+sh*.3)];
 delta=delta.map((n,i)=>clamp(n,-limits[i],limits[i]));origin=add([(sw-W*scale)/2,(sh-H*scale)/2],delta)}
 const screen=p=>add(mul(p,scale),origin),world=p=>mul(sub(p,origin),1/scale);
 function keys(i){
- const list=Object.keys(scene.actors[i].p).filter(k=>k!=='head'&&enabledPoint(scene.actors[i],k,scene.cane));
+ const list=Object.keys(scene.actors[i].p).filter(k=>k!=='head'&&enabledPoint(scene.actors[i],k,hasCane(scene,scene.actors[i])));
  if(i===active&&list.includes(joint))return list.filter(k=>k!==joint).concat(joint);
  return list
 }
 // A derived root keeps previous pose files compatible and stays centred after local edits.
 function rootOf(a){return mid(a.p.neck,a.p.hip)}
 function rootHandle(i){
- const c=colors[i],chosen=active===i&&joint==='root',pt=[0,0];
+ const c=actorColor(i),chosen=active===i&&joint==='root',pt=[0,0];
  const r=sw<560?10:12;
  return '<g data-actor="'+i+'" data-hit="root" transform="translate('+pt+')" style="cursor:move" aria-label="Root · 整体移动"><title>Root · 整体移动</title>'+
  (chosen?circ([0,0],r+4,c+'33',c,1):'')+
  circ([0,0],r,c,'white',1.8)+
  '<g fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" transform="scale('+(r/12)+')"><path d="M-7 0H7M0 -7V7M-5 -2L-7 0L-5 2M5 -2L7 0L5 2M-2 -5L0 -7L2 -5M-2 5L0 7L2 5"/></g></g>'
 }
-function showHandles(i){const a=scene.actors[i],c=colors[i];let html=rootHandle(i);
+function showHandles(i){const a=scene.actors[i],c=actorColor(i);let html=rootHandle(i);
+if(scene.actors.length>2&&i!==active)return html;
 for(let k of keys(i)){let pt=[0,0],chosen=i===active&&k===joint;
 if(/^[qb][1-6]$/.test(k)){
  const r=(sw<560?4.6:5.6)+(chosen?1.6:0);
@@ -131,10 +144,10 @@ adam.onload=()=>schedule();adam.src='adam.webp';
 function schedule(){if(!scheduled)scheduled=requestAnimationFrame(()=>{scheduled=0;draw()})}
 function showControls(){
  const visible=!clean&&$('dots').checked;
- const token=visible?[active,joint,scene.cane,...scene.actors.map(a=>a.kind),sw<560].join('/'):'off';
+ const token=visible?[active,joint,...scene.actors.map(a=>a.kind+(hasCane(scene,a)?'y':'n')),sw<560].join('/'):'off';
  if(layoutKey!==token){
   layoutKey=token;
-  $('live').innerHTML=visible?showHandles(1-active)+showHandles(active):'';
+  $('live').innerHTML=visible?scene.actors.map((_,i)=>i===active?'':showHandles(i)).join('')+showHandles(active):'';
   handles=Array.from($('live').querySelectorAll('[data-actor][data-hit]'),el=>({el,k:el.dataset.hit,i:+el.dataset.actor,last:''}))
  }
  for(let item of handles){
@@ -220,7 +233,7 @@ $('lengthRange').oninput=e=>{
  resizePart(stretchStart.actors[active],Number(e.target.value));
  $('lengthValue').value=e.target.value;rangeVal(e.target);schedule()
 };
-$('lengthRange').onchange=()=>{push(stretchStart);stretchStart=null;lengthSync()};
+$('lengthRange').onchange=()=>{push(stretchStart);stretchStart=null;sync()};
 $('lengthValue').onchange=e=>{
  const v=e.target.valueAsNumber;
  change(()=>resizePart(copy(actor()),v))
@@ -232,8 +245,9 @@ if(mode==='pan'||clean||space||e.button===1)return null;
 let target=e.target.closest('[data-hit]'),id=e.target.closest('[data-actor]')?.dataset.actor;
 if(target&&target.dataset.hit!=='head'&&target.dataset.hit!=='body'&&target.dataset.hit!=='staff')return [+id,target.dataset.hit];
 let best=e.pointerType==='touch'?(target?13:19):11,found;
-if($('dots').checked)for(let i of [active,1-active])for(let k of keys(i)){let d=dist(q,screen(scene.actors[i].p[k]));if(d<best){best=d;found=[i,k]}}
-if($('dots').checked)for(let i of [active,1-active]){
+const candidates=[active,...layerOrder(scene).reverse().filter(i=>i!==active)];
+if($('dots').checked)for(let i of candidates.length>2?[active]:candidates)for(let k of keys(i)){let d=dist(q,screen(scene.actors[i].p[k]));if(d<best){best=d;found=[i,k]}}
+if($('dots').checked)for(let i of candidates){
  const d=dist(q,screen(rootOf(scene.actors[i])));
  if(d<(found?best:e.pointerType==='touch'?21:14)){found=[i,'root'];best=d}
 }
@@ -267,7 +281,7 @@ view.onpointerdown=e=>{
  if(!ready||e.button>1)return;
  flushDrag();rect=view.getBoundingClientRect();
  const q=pt(e),h=hit(e,q);view.setPointerCapture(e.pointerId);pointers.set(e.pointerId,q);
- if(pointers.size===2){if(drag?.prev)push(drag.prev);drag=null;$('measure').hidden=true;let [a,b]=[...pointers.values()];pinch={z,d:dist(a,b)||1,p:world(mid(a,b))};return}
+ if(pointers.size===2){if(drag?.prev){push(drag.prev);sync()}drag=null;$('measure').hidden=true;let [a,b]=[...pointers.values()];pinch={z,d:dist(a,b)||1,p:world(mid(a,b))};return}
  if(pointers.size>2)return;
  if(h){const [i,k]=h;select(i,k==='staff'?'c1':k);drag={k,q,prev:copy(scene),s:scale}}
  else drag={q,delta};view.classList.add('busy')
@@ -288,7 +302,7 @@ function end(e){
 view.onpointerup=view.onpointercancel=view.onlostpointercapture=end;
 function releaseAll(){
  flushDrag();pointers.clear();pinch=null;const prev=drag?.prev;drag=null;rect=null;view.classList.remove('busy');$('measure').hidden=true;
- if(prev)push(prev);
+ if(prev){push(prev);sync()}
 }
 window.addEventListener('blur',releaseAll);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseAll()});
@@ -300,12 +314,112 @@ num.onchange=()=>change(()=>adjust(k,clamp(Number(num.value),min,max),copy(actor
 $('joint').onchange=e=>{clean=false;mode='pick';$('dots').checked=true;select(active,e.target.value)};
 function nudge(k,step=1){if(!moves[k])return;change(()=>move(copy(actor()),joint,mul(moves[k],step),$('linked').checked))}
 for(let k in moves){let id,delay,held=false,b=$(k),stop=()=>{clearTimeout(delay);clearInterval(id)};b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);held=false;delay=setTimeout(()=>{held=true;id=setInterval(()=>nudge(k),70)},380)};b.onpointerup=b.onpointercancel=b.onlostpointercapture=stop;b.onclick=e=>{if(!held||!e.detail)nudge(k);held=false}}
-$('char0').onclick=()=>select(0);$('char1').onclick=()=>select(1);
+function syncRoster(){
+ const row=$('roster'),addBtn=$('addActor'),n=scene.actors.length;
+ $('count').textContent=n+' 人';
+ $('removeActor').hidden=n<2;
+ while(row.children.length>n+1)row.children[n].remove();
+ scene.actors.forEach((a,i)=>{
+  let button=row.children[i];
+  if(button===addBtn){
+   button=document.createElement('button');button.className='choice';
+   button.innerHTML='<b aria-hidden="true"></b><img alt="" draggable="false"><span></span>';
+   row.insertBefore(button,addBtn)
+  }
+  button.id='char'+i;button.onclick=()=>select(i);
+  button.classList.toggle('active',active===i);
+  button.setAttribute('aria-pressed',active===i);
+  button.style.setProperty('--actor',actorColor(i));
+  button.setAttribute('aria-label','第 '+(i+1)+' 位 · '+cast[a.kind]);
+  button.querySelector('b').textContent=i+1;
+  const img=button.querySelector('img');
+  img.style.transform='scaleX('+(sideOf(a,i)?1:-1)+')';
+  if(button.dataset.kind!==String(a.kind)){
+   img.src=sprites['head'+a.kind*3].url;
+   button.querySelector('span').textContent=cast[a.kind];button.dataset.kind=a.kind
+  }
+ })
+}
+// Spawn new cast members in a relaxed, front-facing pose without changing the existing pair.
+function standingActor(i,kind,center,size,side){
+ const p={head:[0,-176],neck:[0,-88],hip:[0,88],
+  s1:[-32,-79],e1:[-56,-4],w1:[-69,61],t1:[-80,94],
+  s2:[32,-79],e2:[56,-4],w2:[69,61],t2:[80,94],
+  k1:[25,177],a1:[30,267],f1:[62,273],k2:[-25,177],a2:[-30,267],f2:[-62,273]};
+ if(!side)for(const k in p)if(/^[sewt]/.test(k))p[k][0]*=-1;
+ if(kind===0){p.c1=[side?-76:76,89];p.c2=[side?-80:80,273]}
+ for(const k in p)p[k]=add(center,mul(p[k],size/100));
+ const a={size,turn:0,tilt:0,flip:1,view:0,look:1,near:1,side,standing:true,p};
+ setKind(a,i,kind);return a
+}
+function spawnSpot(kind,size){
+ const s=size/100;
+ // Favour free space around heads, bodies and roots. Account for the tail on the outside.
+ const samples=scene.actors.flatMap(a=>{
+  const r=a.size/100,pts=[[rootOf(a),100*r],[a.p.head,130*r],[a.p.hip,77*r]];
+  for(const key of Object.keys(a.p))if(/^[ewktafbqjc]/.test(key)&&enabledPoint(a,key,hasCane(scene,a)))pts.push([a.p[key],20*r]);
+  return pts
+ });
+ let score=-Infinity,position;
+ const wide=kind===2||kind===4;
+ for(const side of [1,0]){
+  const margin=(wide?(kind===2?318:264):130)*s+9;
+  const left=side?130*s+9:margin,right=W-(side?margin:130*s+9);
+  for(let j=0;j<=32;j++)for(let k=0;k<=6;k++){
+   const x=left+(right-left)*j/32,y=H/2+(k-3)*(H/2-311*s-6)/3;
+   let room=Infinity;
+   for(const [[px,py],r] of samples){
+    const dx=x-px,dy=Math.max(0,Math.abs(y-py)-185*s);
+    room=Math.min(room,Math.hypot(dx,dy)-r);
+    if(room<score-1)break
+   }
+   room-=Math.abs(y-H/2)*.03;
+   if(room>score){score=room;position={center:[x,y],side}}
+  }
+ }
+ return position
+}
+function resetActor(){
+ const a=actor(),side=sideOf(a,active);
+ const fresh=a.standing?standingActor(active,a.kind,rootOf(a),a.size,side):start().actors[side];
+ if(a.side!==undefined)fresh.side=side;
+ if(a.cane!==undefined)fresh.cane=a.cane;
+ setKind(fresh,active,a.kind);scene.actors[active]=fresh
+}
+function insertActor(){
+ const i=scene.actors.length,order=layerOrder(scene);
+ const free=cast.findIndex((_,k)=>!scene.actors.some(a=>a.kind===k));
+ const kind=free<0?i%cast.length:free,size=Math.max(45,76-5*Math.max(0,i-3));
+ const {center,side}=spawnSpot(kind,size);
+ scene.actors.push(standingActor(i,kind,center,size,side));
+ stack(scene,order.concat(i));active=i;joint='root'
+}
+function removeActor(){
+ const n=scene.actors.length;if(n<2)return;
+ const order=layerOrder(scene).filter(i=>i!==active).map(i=>i>active?i-1:i);
+ // Do not mirror a right-hand slot or change its accessories after deleting slot zero.
+ if(active===0)scene.actors[1].side=sideOf(scene.actors[1],1);
+ scene.actors.splice(active,1);stack(scene,order);
+ active=Math.min(active,n-2);joint='root'
+}
+$('addActor').onclick=()=>{
+ if(!ready)return;
+ releaseAll();clean=false;mode='pick';
+ change(insertActor);
+ const [x,y]=screen(rootOf(actor()));
+ if(x<20||x>sw-20||y<55||y>sh-55)fit();
+ $('addActor').scrollIntoView({block:'nearest'});
+};
+$('removeActor').onclick=()=>{
+ if(scene.actors.length<2)return;
+ releaseAll();change(removeActor);say('已移除选中角色，可撤销')
+};
+
 $('undo').onclick=()=>step(true);$('redo').onclick=()=>step(false);
-$('mirror').onclick=()=>change(()=>transform(copy(actor()),1,0,true));$('front').onclick=()=>{change(()=>scene.top=active);say('已将选中角色置于前面')};
-$('resetOne').onclick=()=>{change(()=>{const kind=actor().kind;scene.actors[active]=start().actors[active];setKind(actor(),active,kind);joint='root'});say('已重置当前角色，可撤销')};
-$('reset').onclick=()=>{change(()=>{scene=start();joint='root'});fit();say('已还原双人姿势，可撤销')};
-$('cane').onchange=e=>change(()=>{scene.cane=e.target.checked;if(!scene.cane&&joint[0]==='c')joint='root'});
+$('mirror').onclick=()=>change(()=>transform(copy(actor()),1,0,true));$('front').onclick=()=>{change(()=>stack(scene,layerOrder(scene).filter(i=>i!==active).concat(active)));say('已将选中角色置于前面')};
+$('resetOne').onclick=()=>{change(()=>{resetActor();joint='root'});say('已重置当前角色，可撤销')};
+$('reset').onclick=()=>{change(()=>{scene=start();active=0;joint='root'});fit();say('已还原双人姿势，可撤销')};
+$('cane').onchange=e=>change(()=>{actor().cane=e.target.checked;if(!actor().cane&&joint[0]==='c')joint='root'});
 $('dots').onchange=draw;$('linked').onchange=e=>{sync();say(e.target.checked?'移动关节时会带动末端，长度仍可调':'自由伸缩，仅移动选中的点')};
 function refresh(){sync();draw()}
 $('pick').onclick=()=>{clean=false;mode='pick';refresh()};$('pan').onclick=()=>{mode='pan';refresh()};
@@ -340,7 +454,7 @@ v.setUint32(block.length-4,(c^0xffffffff)>>>0);return block
 function extract(bytes){let v=new DataView(bytes.buffer),dec=new TextDecoder();
 if(v.getUint32(0)!==0x89504e47)return checked(JSON.parse(dec.decode(bytes)));
 for(let i=8;i+12<=bytes.length;){let n=v.getUint32(i);if(n+i+12>bytes.length)break;
-if(v.getUint32(i+4)===0x74455874&&n<100000){let data=dec.decode(bytes.slice(i+8,i+8+n));if(data.startsWith('PoseDuo\0'))return checked(JSON.parse(data.slice(8)))}
+if(v.getUint32(i+4)===0x74455874&&n<24000000){let data=dec.decode(bytes.slice(i+8,i+8+n));if(data.startsWith('PoseDuo\0'))return checked(JSON.parse(data.slice(8)))}
 i+=n+12}throw Error('metadata')
 }
 let pngFile,counter=0,exportState=null;
@@ -444,7 +558,7 @@ $('share').onclick=async()=>{try{await navigator.share({files:[pngFile]})}catch(
 $('modal').addEventListener('close',()=>{counter++;pngFile=null;$('sample').removeAttribute('src');clearDownload('png');clearDownload('json')});
 function restore(obj){
  change(()=>{scene=obj;active=0;joint='root';mode='pick';clean=false});fit();
- $('modal').close();say('已载入双人姿势，可撤销')
+ $('modal').close();say('已载入 '+scene.actors.length+' 人姿势，可撤销')
 }
 $('load').onclick=()=>{listSlots();$('inText').open=false;$('inCode').value='';modal('open')};
 $('readCode').onclick=()=>{try{restore(checked(JSON.parse($('inCode').value.trim())))}catch{note('姿势码不完整，请从导出面板复制全部内容。')}};
@@ -473,7 +587,7 @@ for(const btn of $('extras').children)btn.onclick=()=>{
 Promise.all([buildSprites().then(buildCast),buildFive()]).then(()=>{
   view.innerHTML='<g id="live"></g>';
   for(let n=0;n<3;n++)$('pose'+n).insertAdjacentHTML('afterbegin','<img alt="" draggable="false">');
-  for(let i=0;i<2;i++)$('char'+i).insertAdjacentHTML('afterbegin','<img alt="" draggable="false" style="transform:scaleX('+(i?1:-1)+')" src="'+sprites['head'+(3*i)].url+'">');
+  $('addActor').disabled=false;
   cast.forEach((name,i)=>{
     const btn=document.createElement('button');
     btn.dataset.kind=i;btn.title=name;btn.setAttribute('aria-label','角色'+'一二三四五'[i]+' · '+name);

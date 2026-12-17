@@ -1,6 +1,18 @@
-const W=1536,H=697, colors=['#eb592c','#2778cc'],ink='#202024',rad=Math.PI/180;
+const W=1536,H=697, colors=['#eb592c','#2778cc','#087e6a','#8650bc','#af3871','#997012','#167594','#6065b6'],ink='#202024',rad=Math.PI/180;
 const add=(a,b)=>a.map((v,i)=>v+b[i]), sub=(a,b)=>a.map((v,i)=>v-b[i]), mul=(a,b)=>a.map(v=>v*b),
 rot=([x,y],a)=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)],len=a=>Math.hypot(...a),angle=a=>Math.atan2(a[1],a[0]),dist=(a,b)=>len(sub(a,b)),mid=(a,b)=>mul(add(a,b),.5),norm=a=>((a+540)%360+360)%360-180;
+const actorColor=i=>colors[i%colors.length];
+// A character keeps its original facing and shoulder even if another slot is removed.
+const sideOf=(a,i)=>a.side??(i===0?0:1);
+const hasCane=(state,a)=>a.cane??state.cane;
+function layerOrder(state){
+ return state.layers??state.actors.map((_,i)=>i).filter(i=>i!==state.top).concat(state.top)
+}
+function stack(state,order){
+ state.top=order[order.length-1];
+ if(order.length>2)state.layers=order;
+ else delete state.layers
+}
 // Load a fresh copy on every reset. Legacy poses have no explicit cuff anchors.
 function basePose(){return {
   "version": 1,
@@ -90,19 +102,19 @@ function path(d,fill='none',w=4,stroke=ink){return '<path d="'+d+'" fill="'+fill
 function circ(p,r,fill,stroke='none',w=0){return '<circle cx="'+p[0]+'" cy="'+p[1]+'" r="'+r+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+w+'"/>'}
 function group(p,a,sx,sy,inner,hit=''){return '<g transform="translate('+p+') rotate('+a+') scale('+sx+' '+sy+')" '+(hit?'data-hit="'+hit+'"':'')+'>'+inner+'</g>'}
 function thighRoot(a,i,j){
- const v=sub(a.p.hip,a.p.neck),offset=(j===1?1:-1)*a.flip*(i?18:14)*a.size/100;
+ const v=sub(a.p.hip,a.p.neck),offset=(j===1?1:-1)*a.flip*(sideOf(a,i)?18:14)*a.size/100;
  return add(a.p.hip,rot([offset,0],angle(v)-Math.PI/2))
 }
 // Keep the textured coat until its local shape changes. Moving the entire
 // character, a hand or a foot never requires retessellating its coat.
-const coatCache=[{},{}];
+const coatCache=[];
 function getCoat(a,i,u,d,s){
  const p=a.p,id=['robeA','robeB','robeC','robeD','robeE'][a.kind],src=sprites[id],sx=[.35,.344,.35,.34,.28][a.kind]*s*a.flip,sy=Math.max(.001,d/([570,589,554,577,544][a.kind]));
  const shoulder=[p.s1,p.s2].map(q=>{
    const v=rot(sub(q,p.neck),-u);
    return [v[0]/sx,v[1]/sy]
  }).sort((l,r)=>l[0]-r[0]);
- const cache=coatCache[i],key=id+shoulder.flat().map(x=>Math.round(x*100)).join('/');
+ const cache=(coatCache[i]??={}),key=id+shoulder.flat().map(x=>Math.round(x*100)).join('/');
  if(cache.key===key)return {texture:cache.texture,sx,sy};
  const at=[82,99,60,99,107][a.kind],top=[35,47,84,62,34][a.kind];
  const delta=shoulder.map(([x,y],j)=>{
@@ -199,7 +211,7 @@ function paintActor(ctx,state,i,hits){
    if(a.view!==2)paintAccessory(a,i,'pony',piece);
  }
  if(a.kind===2)paintTail(ctx,p,s,piece);
- if(a.kind===0&&state.cane){
+ if(a.kind===0&&hasCane(state,a)){
    bone(p.c1,p.c2,8,'staffInk','staff');ctx.save();ctx.translate(...p.c1);ctx.rotate(angle(sub(p.c2,p.c1))-Math.PI/2);ctx.scale(s,s);
    ctx.lineWidth=7;ctx.lineCap='round';ctx.strokeStyle='#171719';ctx.stroke(new Path2D('M-16 9 Q-21 -12 -1 -12 Q16 -13 15 5 M0 -10 L0 3'));ctx.restore()
  }
@@ -211,7 +223,7 @@ function paintActor(ctx,state,i,hits){
    if(a.view===1)paintAccessory(a,i,'j2',piece);
  }
  const k=a.kind*3+a.view,ratio=[.99,1,1,1.045,1.06,1.06,.81,.81,.81,.89,.91,.89,fifthScale,fifthScale,fifthScale][k]*s;
- piece('head'+k,p.head,a.tilt*rad,ratio*flip*a.look*(i===0?-1:1),ratio,'head');
+ piece('head'+k,p.head,a.tilt*rad,ratio*headSign(a,i),ratio,'head');
  if(a.kind===4){
    if(a.view===2)paintAccessory(a,i,'pony',piece);
    if(a.view!==1)paintAccessory(a,i,'j2',piece);
@@ -219,7 +231,8 @@ function paintActor(ctx,state,i,hits){
  }
 }
 function paintArt(ctx,state,hits){
- paintActor(ctx,state,1-state.top,hits);paintActor(ctx,state,state.top,hits)
+ coatCache.length=state.actors.length;
+ for(const i of layerOrder(state))paintActor(ctx,state,i,hits)
 }
 function pickArt(hits,q){
  for(let j=hits.length-1;j>=0;j--){
